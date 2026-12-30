@@ -33,12 +33,12 @@ export default function LoginPage() {
     onSuccess: (data) => {
       setAuth(data.accessToken, data.user);
       const from = (location.state as LocationState | null)?.from?.pathname;
-      navigate(from && from !== '/login' ? from : '/kb', { replace: true });
+      navigate(from && from !== '/login' ? from : '/chat', { replace: true });
     },
   });
 
   if (token) {
-    return <Navigate to="/kb" replace />;
+    return <Navigate to="/chat" replace />;
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

@@ -55,4 +55,8 @@ export class AppError extends Error {
   static payloadTooLarge(message = '文件超过大小上限'): AppError {
     return new AppError(ErrorCodes.PAYLOAD_TOO_LARGE, message, 413);
   }
+
+  static upstream(message = '上游服务暂时不可用，请稍后重试'): AppError {
+    return new AppError(ErrorCodes.UPSTREAM_ERROR, message, 502);
+  }
 }

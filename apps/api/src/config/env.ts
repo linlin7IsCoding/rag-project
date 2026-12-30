@@ -34,6 +34,9 @@ const envSchema = z
     CHUNK_MAX_TOKENS: z.coerce.number().int().positive().default(800),
     CHUNK_OVERLAP_TOKENS: z.coerce.number().int().nonnegative().default(80),
     RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(10).default(6),
+    RETRIEVAL_DENSE_TOP: z.coerce.number().int().min(1).max(100).default(20),
+    RETRIEVAL_SPARSE_TOP: z.coerce.number().int().min(1).max(100).default(20),
+    RRF_K: z.coerce.number().int().positive().default(60),
     HISTORY_WINDOW: z.coerce.number().int().positive().default(10),
 
     AGENT_MAX_SEARCH_CALLS: z.coerce.number().int().positive().default(2),

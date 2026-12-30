@@ -1,0 +1,73 @@
+import { ChevronDown, Database } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import type { KnowledgeBase } from '@/lib/types';
+
+export default function KbMultiSelect({
+  kbs,
+  selectedIds,
+  onChange,
+  loading,
+}: {
+  kbs: KnowledgeBase[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  loading: boolean;
+}) {
+  const selectedSet = new Set(selectedIds);
+  const readyTotal = kbs
+    .filter((kb) => selectedSet.has(kb.id))
+    .reduce((sum, kb) => sum + kb.readyDocumentCount, 0);
+
+  const toggle = (id: string, checked: boolean) => {
+    onChange(checked ? [...selectedIds, id] : selectedIds.filter((item) => item !== id));
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" aria-label="选择知识库">
+          <Database className="size-4" />
+          {selectedIds.length > 0
+            ? `已选 ${selectedIds.length} 个知识库 · ${readyTotal} 篇就绪`
+            : '选择知识库'}
+          <ChevronDown className="size-4 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuLabel>选择要检索的知识库</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {loading && (
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">加载中…</div>
+        )}
+        {!loading && kbs.length === 0 && (
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">
+            还没有知识库，请先到「知识库」页面创建并上传文档
+          </div>
+        )}
+        {kbs.map((kb) => (
+          <DropdownMenuCheckboxItem
+            key={kb.id}
+            checked={selectedSet.has(kb.id)}
+            onCheckedChange={(checked) => toggle(kb.id, checked === true)}
+            onSelect={(event) => event.preventDefault()}
+          >
+            <span className="flex flex-1 items-center justify-between gap-2">
+              <span className="truncate">{kb.name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {kb.readyDocumentCount}/{kb.documentCount} 就绪
+              </span>
+            </span>
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

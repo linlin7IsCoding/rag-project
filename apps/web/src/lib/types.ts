@@ -35,3 +35,14 @@ export interface DocumentItem {
   updatedAt: string;
   processedAt: string | null;
 }
+
+export interface Citation {
+  rank: number;
+  chunkId?: string | null;
+  documentId?: string | null;
+  documentName: string;
+  page: number | null;
+  headingPath: string | null;
+  snippet: string;
+  score: number;
+}

@@ -72,16 +72,16 @@
 **Independent Test**: 在含答案的知识库提问，流式回答带 `[n]`，Sources 面板显示对应文档与片段；无答案问题不产生引用；刷新后引用仍展示。
 **FR**: FR-030 ~ FR-034, FR-040 ~ FR-047
 
-- [ ] **T033** [US3] `modules/retrieval/search.ts`：混合检索 SQL（稠密 top20 + 全文 top20 + RRF k=60 + kbIds 过滤 + 仅 ready 文档），返回三路排名与分数；空 kbIds 抛 400；常量取自配置
-- [ ] **T034** [US3] `modules/retrieval/routes.ts`：`POST /api/retrieval/search`（含可选 topK 1..10）
-- [ ] **T035** [P] [US3] 集成测试 `tests/retrieval.test.ts`：构造已知切片验证排序、过滤（其他知识库/非 ready 文档不出现）、中文关键词命中、空结果、无权限/参数校验
-- [ ] **T036** [US3] `modules/chat/prompt.ts` + `modules/chat/retrieval-tool.ts`：系统提示（必须先调用检索工具、仅依据工具结果、`[n]` 引用、未找到规则、同语言）；LangChain `tool('search_knowledge_base')` 工厂：闭包持有 `kbIds`、调用计数与 `CitationRegistry`（按 chunkId 去重、首次出现分配全局递增编号 `[n]`、累积 citations 快照），调用 `hybridSearch` 并返回编号化结果文本，空结果返回固定文案，超过 `AGENT_MAX_SEARCH_CALLS` 返回上限提示
-- [ ] **T037** [US3] `modules/chat/model.ts`：`ChatDeepSeek`（`@langchain/deepseek`，env 配置模型名/baseURL/apiKey）+ 测试用脚本化 Fake ChatModel（`LLM_PROVIDER=fake` 时可本地无 Key 跑通）+ 上游错误映射
-- [ ] **T038** [US3] `modules/chat/routes.ts`：`POST /api/chat`：解析 UIMessage 取最后用户问题（空/超 2000 → 400）；解析或创建会话并写 `X-Conversation-Id`；所选库无 ready 文档 → 固定提示流（不构建 agent、不持久化 citations）；否则 `toBaseMessages`(最近 HISTORY_WINDOW 条) → `createAgent({ model, tools: [retrievalTool], systemPrompt })` → `agent.streamEvents({ messages }, { version: 'v2', signal, recursionLimit })` → `toUIMessageStream` → `createUIMessageStreamResponse`；流末尾下发 `data-citations` 自定义部分（必要时 TransformStream 兜底）；无引用时剥离文本中的 `[n]`；结束后持久化助手消息、citations 快照、usage、会话时间与标题；abort 保存 interrupted，错误保存 failed
-- [ ] **T039** [P] [US3] API 测试 `tests/chat.test.ts`（Fake ChatModel / Fake Embedder）：脚本化“先调用检索工具再回答”的流式输出、文本与 `data-citations` 正常下发、消息与 citations 落库、两次检索命中相同切片编号去重且全局递增、工具空结果不产生引用并剥离 `[n]`、无 ready 文档不调用模型、达到调用上限停止、abort 保存 interrupted、上游错误保存 failed、参数校验
-- [ ] **T040** [US3] 前端 `routes/chat/` 对话页：知识库多选器（AI Elements 或 shadcn）、`useChat` + `DefaultChatTransport('/api/chat')`（自定义 fetch 附带 token 与 `kbIds`/`conversationId`）、`onResponse` 读取 `X-Conversation-Id` 写入状态；`Conversation`/`Message`/`Response`/`PromptInput`/`Tool`/`Task`/`Loader` 组件组装；空消息与无 ready 文档的前置校验
-- [ ] **T041** [US3] 引用展示：从消息的 `data-citations` 部分读取 citations；`Response` 内 `InlineCitation` 按 `[n]` 关联；`Sources` 组件渲染来源列表；点击打开片段抽屉（文档名、页码/标题路径、片段原文）
-- [ ] **T042** [US3] 对话交互细节：工具调用（`tool-*` 部分）渲染为“正在检索知识库：{query} / 命中 N 条”状态；停止生成按钮（`useChat().stop`）、失败消息重试、生成中禁用发送、自动滚动、错误 toast
+- [x] **T033** [US3] `modules/retrieval/search.ts`：混合检索 SQL（稠密 top20 + 全文 top20 + RRF k=60 + kbIds 过滤 + 仅 ready 文档），返回三路排名与分数；空 kbIds 抛 400；常量取自配置
+- [x] **T034** [US3] `modules/retrieval/routes.ts`：`POST /api/retrieval/search`（含可选 topK 1..10）
+- [x] **T035** [P] [US3] 集成测试 `tests/retrieval.test.ts`：构造已知切片验证排序、过滤（其他知识库/非 ready 文档不出现）、中文关键词命中、空结果、无权限/参数校验
+- [x] **T036** [US3] `modules/chat/prompt.ts` + `modules/chat/retrieval-tool.ts`：系统提示（必须先调用检索工具、仅依据工具结果、`[n]` 引用、未找到规则、同语言）；LangChain `tool('search_knowledge_base')` 工厂：闭包持有 `kbIds`、调用计数与 `CitationRegistry`（按 chunkId 去重、首次出现分配全局递增编号 `[n]`、累积 citations 快照），调用 `hybridSearch` 并返回编号化结果文本，空结果返回固定文案，超过 `AGENT_MAX_SEARCH_CALLS` 返回上限提示
+- [x] **T037** [US3] `modules/chat/model.ts`：`ChatDeepSeek`（`@langchain/deepseek`，env 配置模型名/baseURL/apiKey）+ 测试用脚本化 Fake ChatModel（`LLM_PROVIDER=fake` 时可本地无 Key 跑通）+ 上游错误映射
+- [x] **T038** [US3] `modules/chat/routes.ts`：`POST /api/chat`：解析 UIMessage 取最后用户问题（空/超 2000 → 400）；解析或创建会话并写 `X-Conversation-Id`；所选库无 ready 文档 → 固定提示流（不构建 agent、不持久化 citations）；否则 `toBaseMessages`(最近 HISTORY_WINDOW 条) → `createAgent({ model, tools: [retrievalTool], systemPrompt })` → `agent.streamEvents({ messages }, { version: 'v2', signal, recursionLimit })` → `toUIMessageStream` → `createUIMessageStreamResponse`；流末尾下发 `data-citations` 自定义部分（必要时 TransformStream 兜底）；无引用时剥离文本中的 `[n]`；结束后持久化助手消息、citations 快照、usage、会话时间与标题；abort 保存 interrupted，错误保存 failed
+- [x] **T039** [P] [US3] API 测试 `tests/chat.test.ts`（Fake ChatModel / Fake Embedder）：脚本化“先调用检索工具再回答”的流式输出、文本与 `data-citations` 正常下发、消息与 citations 落库、两次检索命中相同切片编号去重且全局递增、工具空结果不产生引用并剥离 `[n]`、无 ready 文档不调用模型、达到调用上限停止、abort 保存 interrupted、上游错误保存 failed、参数校验
+- [x] **T040** [US3] 前端 `routes/chat/` 对话页（`ChatPage.tsx`）：知识库多选器（`DropdownMenuCheckboxItem`）、`useChat` + `DefaultChatTransport('/api/chat')`（自定义 fetch 附带 token 并在响应头读取 `X-Conversation-Id` 写入状态）、`PromptInputProvider` 保留校验失败时的输入；`Conversation`/`Message`/`MessageResponse`/`PromptInput`/`Tool`/`Spinner` 组件组装（说明：新版 AI Elements 注册表已合并 `Response`→`MessageResponse`、移除 `Loader`，改用 `ui/spinner`）；空消息与无 ready 文档的前置校验
+- [x] **T041** [US3] 引用展示：从消息的 `data-citations` 部分读取 citations；`Response` 内 `InlineCitation` 按 `[n]` 关联；`Sources` 组件渲染来源列表；点击打开片段抽屉（文档名、页码/标题路径、片段原文）
+- [x] **T042** [US3] 对话交互细节：工具调用（`tool-*` 部分）渲染为“正在检索知识库：{query} / 命中 N 条”状态；停止生成按钮（`useChat().stop`）、失败消息重试、生成中禁用发送、自动滚动、错误 toast
 
 ## Phase 6: US4 - 会话历史管理 (P2)
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, LogOut, ShieldCheck } from 'lucide-react';
+import { BookOpen, LogOut, MessageSquare, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-3 py-1.5 text-sm transition-colors ${
+  `shrink-0 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
     isActive ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
   }`;
 
@@ -38,8 +38,16 @@ export default function AppLayout() {
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-6 px-4">
-          <span className="text-sm font-semibold tracking-tight">RAG 知识库</span>
-          <nav className="flex items-center gap-1">
+          <span className="shrink-0 text-sm font-semibold tracking-tight whitespace-nowrap">
+            RAG 知识库
+          </span>
+          <nav className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            <NavLink to="/chat" className={navClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <MessageSquare className="size-4" />
+                对话
+              </span>
+            </NavLink>
             <NavLink to="/kb" className={navClass}>
               <span className="inline-flex items-center gap-1.5">
                 <BookOpen className="size-4" />
@@ -57,7 +65,7 @@ export default function AppLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-3">
             {user && (
-              <span className="text-sm text-muted-foreground">
+              <span className="text-sm whitespace-nowrap text-muted-foreground">
                 {user.name}
                 <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs">
                   {user.role === 'admin' ? '管理员' : '成员'}

@@ -266,7 +266,14 @@ ORDER BY rrf DESC LIMIT $4;
 - **持久化**：流结束后写入助手消息（内容、状态 `completed|interrupted|failed`、模型名、token 用量取自 LangChain `usage_metadata`）、citations 快照与 `conversation.updated_at`。
 - **会话**：首次不带 `conversationId` 时创建会话并写响应头 `X-Conversation-Id`（前端在 `onResponse` 中读取并写入路由状态）；续聊校验归属（非本人 404）。
 - **错误与中断**：`signal` 绑定请求中断并传给 `streamEvents`；错误映射为流内 error 部分；流结束根据是否 aborted 写 `completed | interrupted | failed`。
-- **前端传输**：`useChat` + `DefaultChatTransport({ api: '/api/chat' })`；`kbIds` 与 `conversationId` 随请求体附带；`Authorization` 由自定义 `fetch` 注入；前端无需感知后端使用 LangChain。
+- **前端传输**：`useChat` + `DefaultChatTransport({ api: '/api/chat' })`；`kbIds` 与 `conversationId` 随请求体附带（历史消息只保留 `text` 部分）；`Authorization` 由自定义 `fetch` 注入并在响应头读取 `X-Conversation-Id`；前端无需感知后端使用 LangChain。
+- **实现备注（US3 落地时的偏差与细节）**：
+  - `@ai-sdk/langchain` 的 `toUIMessageStream` 在 `streamEvents` v2 模式下不为工具调用下发入参（`on_tool_start` 的 `data.input` 被忽略），也不输出 `tool-input-available`；服务端在 `on_tool_start` 事件中按 `run_id` 记录入参，并在流转换时对 `tool-input-start` 之后补发 `tool-input-available`，供前端展示检索词。
+  - `on_tool_end` 的 `output` 是序列化后的 LangChain `ToolMessage`（`{ kwargs: { content } }`），流转换时归一化为字符串。
+  - `chat` 模块拆分为 `service.ts`（`createChatStream`，可脱离 HTTP 做中断等测试）+ `routes.ts`（Fastify hijack + `pipeUIMessageStreamToResponse`）；`buildApp` 支持 `chatModel` 工厂覆盖用于测试。
+  - Fake 模型 `ScriptedFakeChatModel`（`LLM_PROVIDER=fake`）：默认“先调用检索工具再依据工具结果作答”，支持脚本步骤（工具调用 / 文本分片 / 抛错）与 `onInvocation` 钩子；实现 `_streamResponseChunks` + `bindTools` 以走通 LangGraph 流式工具调用。
+  - 无引用时按流式增量剥离 `[n]`（带跨分片残留缓冲 `CitationStripper`），避免标记被拆到两个 delta 时漏删。
+  - AI Elements 已迁移到 shadcn 注册表（`@ai-elements/*`）：旧组件 `Response` 合并为 `message.tsx` 的 `MessageResponse`（Streamdown，支持 `components.p/li` 覆盖以渲染行内引用），`Loader` 不在新注册表中，改用 `ui/spinner`；新增安装 `conversation/message/prompt-input/tool/task/sources/inline-citation/reasoning/code-block/shimmer` 及对应 shadcn 组件。
 
 ## Frontend Design Details
 
@@ -301,7 +308,8 @@ ORDER BY rrf DESC LIMIT $4;
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | 种子管理员 | 必填（seed 脚本） |
 | `UPLOAD_DIR` / `MAX_UPLOAD_BYTES` | 存储目录 / 大小上限 | `./data/uploads` / `52428800` |
 | `CHUNK_TARGET_TOKENS` / `CHUNK_MAX_TOKENS` / `CHUNK_OVERLAP_TOKENS` | 切分 | `500` / `800` / `80` |
-| `RETRIEVAL_TOP_K` / `HISTORY_WINDOW` | 检索/历史窗口 | `6` / `10` |
+| `RETRIEVAL_TOP_K` / `RETRIEVAL_DENSE_TOP` / `RETRIEVAL_SPARSE_TOP` / `RRF_K` | 返回切片数 / 稠密召回数 / 关键词召回数 / RRF 常数 | `6` / `20` / `20` / `60` |
+| `HISTORY_WINDOW` | 传给模型的历史消息条数 | `10` |
 | `AGENT_MAX_SEARCH_CALLS` / `AGENT_RECURSION_LIMIT` | agent 单轮检索次数上限 / 执行步骤上限 | `2` / `8` |
 | `LLM_PROVIDER` / `EMBEDDING_PROVIDER` | 测试/无 Key 时用 `fake` 跑通流程 | `deepseek` / `siliconflow` |
 | `LANGSMITH_TRACING` / `LANGSMITH_API_KEY` | 可选：LangSmith 追踪 agent 运行 | 关闭 / — |
@@ -310,7 +318,7 @@ ORDER BY rrf DESC LIMIT $4;
 
 ## Phase 0: Research（详见 research.md）
 
-已完成全部技术决策：Fastify、Drizzle、pgvector 混合检索方案、pg-boss、SiliconFlow BGE-M3（经 `@langchain/openai` 调用）、**LangChain.js v1 Agent（`createAgent` + 检索工具）与 `@ai-sdk/langchain` 流式桥接**、AI Elements（非 ChatKit，理由见 ADR）、JWT、unpdf/mammoth、切分策略。
+已完成全部技术决策：Fastify、Drizzle、pgvector 混合检索方案、pg-boss、SiliconFlow BGE-M3（直接 `fetch` 调用 `/embeddings`）、**LangChain.js v1 Agent（`createAgent` + 检索工具）与 `@ai-sdk/langchain` 流式桥接**、AI Elements（非 ChatKit，理由见 ADR）、JWT、unpdf/mammoth、切分策略。
 
 ## Phase 1: Design Artifacts
 

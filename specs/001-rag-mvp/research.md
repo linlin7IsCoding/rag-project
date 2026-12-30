@@ -40,6 +40,7 @@
 - **Rationale**: 用户指定 LangChain 作为后端 agent 框架；v1 的 `createAgent` 基于 LangGraph 运行时，支持工具调用、`streamEvents` v2 流式事件与中间件，生态成熟；把 RAG 做成工具即“agentic RAG”，模型可按需改写查询、多轮检索，后续增加工具（文档摘要、元数据过滤等）无需改架构。
 - **Alternatives**: 旧 `AgentExecutor`/`createReactAgent`（v1 已弃用）；手写 LangGraph `StateGraph`（可控但样板多，单工具场景不需要）；Vercel AI SDK `generateText` + tools（轻量，但用户明确要 LangChain）；Mastra 等其他 TS agent 框架（生态小于 LangChain）。
 - **Notes**: DeepSeek 模型名以 `GET /v1/models` 实际可用为准，通过 `DEEPSEEK_MODEL` 配置（供应商模型更名时不改代码）；DeepSeek 的 OpenAI 兼容层对部分参数支持不完整，工具调用与流式需联调实测。
+- **落地细节**：`@ai-sdk/langchain` v3 的 `toUIMessageStream(agent.streamEvents(...))` 不转发工具入参且工具输出为序列化 `ToolMessage`，服务端在流转换中补齐 `tool-input-available` 并归一化输出（见 plan.md 问答实现备注）；测试与无 Key 本地开发用 `ScriptedFakeChatModel`（LangChain `BaseChatModel` 子类，输出 tool_call_chunks 与分片文本）。
 
 ## R7. 前端对话框架：AI SDK UI（`useChat`）+ AI Elements（不用 ChatKit）
 

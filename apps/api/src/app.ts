@@ -13,18 +13,25 @@ import { env } from './config/env.js';
 import { AppError, ErrorCodes } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
 import dbPlugin from './plugins/db.js';
+import embedderPlugin from './plugins/embedder.js';
 import jobsPlugin from './plugins/jobs.js';
 import authRoutes from './modules/auth/routes.js';
+import chatRoutes from './modules/chat/routes.js';
 import documentRoutes from './modules/documents/routes.js';
 import knowledgeBaseRoutes from './modules/knowledge-bases/routes.js';
+import retrievalRoutes from './modules/retrieval/routes.js';
 import healthRoutes from './modules/system/routes.js';
 import userRoutes from './modules/users/routes.js';
+import { EmbeddingUpstreamError } from './modules/ingestion/embedder.js';
 import type { DocumentIngestQueue } from './modules/ingestion/queue.js';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 export interface BuildAppOptions {
   databaseUrl?: string;
   logger?: boolean;
   jobQueue?: DocumentIngestQueue;
+  /** Test override for the chat model; defaults to env-based DeepSeek / scripted fake. */
+  chatModel?: () => BaseChatModel;
 }
 
 const REDACT_PATHS = [
@@ -80,6 +87,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await app.register(dbPlugin, { url: options.databaseUrl ?? env.DATABASE_URL });
   await app.register(authPlugin);
+  await app.register(embedderPlugin);
   await app.register(jobsPlugin, { queue: options.jobQueue });
 
   app.addHook('onSend', async (request, reply) => {
@@ -96,6 +104,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     if (error instanceof AppError) {
       void reply.status(error.statusCode).send({
         error: { code: error.code, message: error.message, details: error.details },
+      });
+      return;
+    }
+
+    if (error instanceof EmbeddingUpstreamError) {
+      request.log.error({ err: error }, 'embedding upstream error');
+      void reply.status(502).send({
+        error: { code: ErrorCodes.UPSTREAM_ERROR, message: '嵌入服务暂时不可用，请稍后重试' },
       });
       return;
     }
@@ -136,6 +152,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(userRoutes, { prefix: '/api/users' });
   await app.register(knowledgeBaseRoutes, { prefix: '/api/knowledge-bases' });
   await app.register(documentRoutes, { prefix: '/api' });
+  await app.register(retrievalRoutes, { prefix: '/api/retrieval' });
+  await app.register(chatRoutes, { prefix: '/api', createModel: options.chatModel });
 
   return app;
 }

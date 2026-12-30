@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { RequireAdmin, RequireAuth } from '@/components/auth-guards';
 import AppLayout from '@/components/layout/AppLayout';
 import UsersPage from '@/routes/admin/UsersPage';
+import ChatPage from '@/routes/chat/ChatPage';
 import KbDetailPage from '@/routes/kb/KbDetailPage';
 import KbListPage from '@/routes/kb/KbListPage';
 import LoginPage from '@/routes/LoginPage';
@@ -12,7 +13,8 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<Navigate to="/kb" replace />} />
+          <Route index element={<Navigate to="/chat" replace />} />
+          <Route path="/chat" element={<ChatPage />} />
           <Route path="/kb" element={<KbListPage />} />
           <Route path="/kb/:kbId" element={<KbDetailPage />} />
           <Route element={<RequireAdmin />}>
