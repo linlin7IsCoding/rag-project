@@ -55,13 +55,17 @@ export const knowledgeBases = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     description: text('description'),
+    type: text('type').notNull().default('document'),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('knowledge_bases_name_lower_uq').on(sql`lower(${t.name})`)],
+  (t) => [
+    uniqueIndex('knowledge_bases_name_lower_uq').on(sql`lower(${t.name})`),
+    check('knowledge_bases_type_check', sql`${t.type} in ('document', 'code')`),
+  ],
 );
 
 export const documents = pgTable(
@@ -80,6 +84,9 @@ export const documents = pgTable(
     errorMessage: text('error_message'),
     chunkCount: integer('chunk_count').notNull().default(0),
     pageCount: integer('page_count'),
+    sourceType: text('source_type').notNull().default('upload'),
+    rawContent: text('raw_content'),
+    lineCount: integer('line_count'),
     uploadedBy: uuid('uploaded_by')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
@@ -95,6 +102,7 @@ export const documents = pgTable(
       'documents_status_check',
       sql`${t.status} in ('pending', 'processing', 'ready', 'failed')`,
     ),
+    check('documents_source_type_check', sql`${t.sourceType} in ('upload', 'github')`),
   ],
 );
 
@@ -114,6 +122,11 @@ export const chunks = pgTable(
     tokenCount: integer('token_count').notNull(),
     page: integer('page'),
     headingPath: text('heading_path'),
+    language: text('language'),
+    symbolName: text('symbol_name'),
+    symbolKind: text('symbol_kind'),
+    startLine: integer('start_line'),
+    endLine: integer('end_line'),
     embedding: vector('embedding').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -175,6 +188,8 @@ export const citations = pgTable(
     documentName: text('document_name').notNull(),
     page: integer('page'),
     headingPath: text('heading_path'),
+    startLine: integer('start_line'),
+    endLine: integer('end_line'),
     snippet: text('snippet').notNull(),
     rank: integer('rank').notNull(),
     score: real('score').notNull(),
@@ -182,6 +197,91 @@ export const citations = pgTable(
   (t) => [
     index('citations_message_idx').on(t.messageId),
     uniqueIndex('citations_message_rank_uq').on(t.messageId, t.rank),
+  ],
+);
+
+export const codeRepositories = pgTable(
+  'code_repositories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kbId: uuid('kb_id')
+      .notNull()
+      .references(() => knowledgeBases.id, { onDelete: 'cascade' }),
+    repoUrl: text('repo_url').notNull(),
+    owner: text('owner').notNull(),
+    name: text('name').notNull(),
+    ref: text('ref'),
+    currentCommitSha: text('current_commit_sha'),
+    status: text('status').notNull().default('pending'),
+    errorMessage: text('error_message'),
+    fileCount: integer('file_count').notNull().default(0),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('code_repositories_kb_uq').on(t.kbId),
+    index('code_repositories_status_idx').on(t.status),
+    check(
+      'code_repositories_status_check',
+      sql`${t.status} in ('pending', 'syncing', 'ready', 'failed')`,
+    ),
+  ],
+);
+
+export const codeSymbols = pgTable(
+  'code_symbols',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kbId: uuid('kb_id')
+      .notNull()
+      .references(() => knowledgeBases.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    chunkId: uuid('chunk_id')
+      .notNull()
+      .references(() => chunks.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    qualifiedName: text('qualified_name').notNull(),
+    kind: text('kind').notNull(),
+    language: text('language').notNull(),
+    startLine: integer('start_line').notNull(),
+    endLine: integer('end_line').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('code_symbols_kb_name_idx').on(t.kbId, sql`lower(${t.name})`),
+    index('code_symbols_kb_qualified_idx').on(t.kbId, sql`lower(${t.qualifiedName})`),
+    index('code_symbols_document_idx').on(t.documentId),
+  ],
+);
+
+export const codeImports = pgTable(
+  'code_imports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kbId: uuid('kb_id')
+      .notNull()
+      .references(() => knowledgeBases.id, { onDelete: 'cascade' }),
+    fromDocumentId: uuid('from_document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    specifier: text('specifier').notNull(),
+    importedNames: text('imported_names').array(),
+    resolvedDocumentId: uuid('resolved_document_id').references(() => documents.id, {
+      onDelete: 'set null',
+    }),
+    isTypeOnly: boolean('is_type_only').notNull().default(false),
+    line: integer('line'),
+  },
+  (t) => [
+    index('code_imports_from_idx').on(t.fromDocumentId),
+    index('code_imports_kb_idx').on(t.kbId),
   ],
 );
 
@@ -197,6 +297,27 @@ export const knowledgeBasesRelations = relations(knowledgeBases, ({ one, many })
   }),
   documents: many(documents),
   chunks: many(chunks),
+  codeRepository: one(codeRepositories),
+  codeSymbols: many(codeSymbols),
+  codeImports: many(codeImports),
+}));
+
+export const codeRepositoriesRelations = relations(codeRepositories, ({ one }) => ({
+  knowledgeBase: one(knowledgeBases, {
+    fields: [codeRepositories.kbId],
+    references: [knowledgeBases.id],
+  }),
+}));
+
+export const codeSymbolsRelations = relations(codeSymbols, ({ one }) => ({
+  document: one(documents, {
+    fields: [codeSymbols.documentId],
+    references: [documents.id],
+  }),
+  chunk: one(chunks, {
+    fields: [codeSymbols.chunkId],
+    references: [chunks.id],
+  }),
 }));
 
 export const documentsRelations = relations(documents, ({ one, many }) => ({
@@ -247,3 +368,6 @@ export type Chunk = typeof chunks.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Citation = typeof citations.$inferSelect;
+export type CodeRepository = typeof codeRepositories.$inferSelect;
+export type CodeSymbol = typeof codeSymbols.$inferSelect;
+export type CodeImport = typeof codeImports.$inferSelect;

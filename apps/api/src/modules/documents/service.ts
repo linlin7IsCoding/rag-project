@@ -25,9 +25,12 @@ export function sanitizeFilename(raw: string): string {
   return (base || 'document').slice(0, 200);
 }
 
-export async function requireKnowledgeBase(db: Database, kbId: string): Promise<{ id: string }> {
+export async function requireKnowledgeBase(
+  db: Database,
+  kbId: string,
+): Promise<{ id: string; type: string }> {
   const [kb] = await db
-    .select({ id: knowledgeBases.id })
+    .select({ id: knowledgeBases.id, type: knowledgeBases.type })
     .from(knowledgeBases)
     .where(eq(knowledgeBases.id, kbId))
     .limit(1);
@@ -63,7 +66,8 @@ export interface UploadDocumentInput {
 
 export async function createDocumentFromUpload(input: UploadDocumentInput): Promise<DocumentRow> {
   const { db, uploadDir, maxUploadBytes, enqueue, kbId, uploadedBy, buffer } = input;
-  await requireKnowledgeBase(db, kbId);
+  const kb = await requireKnowledgeBase(db, kbId);
+  if (kb.type === 'code') throw AppError.badRequest('代码知识库不支持上传文档');
 
   const filename = sanitizeFilename(input.filename);
   const ext = path.extname(filename).slice(1).toLowerCase();
@@ -153,9 +157,11 @@ export async function deleteDocument(
   const [deleted] = await db
     .delete(documents)
     .where(eq(documents.id, documentId))
-    .returning({ storagePath: documents.storagePath });
+    .returning({ storagePath: documents.storagePath, sourceType: documents.sourceType });
   if (!deleted) throw AppError.notFound('文档不存在');
-  await rm(path.join(uploadDir, deleted.storagePath), { force: true }).catch(() => {});
+  if (deleted.sourceType === 'upload') {
+    await rm(path.join(uploadDir, deleted.storagePath), { force: true }).catch(() => {});
+  }
 }
 
 export async function markDocumentForReprocess(
@@ -163,6 +169,9 @@ export async function markDocumentForReprocess(
   documentId: string,
 ): Promise<DocumentRow> {
   const doc = await getDocumentOrThrow(db, documentId);
+  if (doc.sourceType === 'github') {
+    throw AppError.badRequest('代码文件请通过知识库同步更新');
+  }
   if (doc.status === 'pending' || doc.status === 'processing') {
     throw AppError.conflict('文档正在处理中，请稍后再试');
   }

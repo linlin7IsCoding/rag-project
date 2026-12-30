@@ -56,6 +56,8 @@ const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, opts) =
               topK: env.RETRIEVAL_TOP_K,
               historyWindow: env.HISTORY_WINDOW,
               maxSearchCalls: env.AGENT_MAX_SEARCH_CALLS,
+              maxCodeReads: env.AGENT_MAX_CODE_READS,
+              codeReadMaxLines: env.CODE_READ_MAX_LINES,
               recursionLimit: env.AGENT_RECURSION_LIMIT,
               modelName: env.LLM_PROVIDER === 'fake' ? 'fake' : env.DEEPSEEK_MODEL,
             },

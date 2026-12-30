@@ -9,10 +9,29 @@ export interface User {
   createdAt: string;
 }
 
+export type KnowledgeBaseType = 'document' | 'code';
+
+export type CodeRepositoryStatus = 'pending' | 'syncing' | 'ready' | 'failed';
+
+export interface CodeRepositorySummary {
+  repoUrl: string;
+  owner: string;
+  name: string;
+  ref: string | null;
+  currentCommitSha: string | null;
+  status: CodeRepositoryStatus;
+  errorMessage: string | null;
+  fileCount: number;
+  chunkCount: number;
+  lastSyncedAt: string | null;
+}
+
 export interface KnowledgeBase {
   id: string;
   name: string;
   description: string | null;
+  type: KnowledgeBaseType;
+  repository: CodeRepositorySummary | null;
   documentCount: number;
   readyDocumentCount: number;
   createdAt: string;
@@ -20,6 +39,8 @@ export interface KnowledgeBase {
 }
 
 export type DocumentStatus = 'pending' | 'processing' | 'ready' | 'failed';
+
+export type DocumentSourceType = 'upload' | 'github';
 
 export interface DocumentItem {
   id: string;
@@ -31,6 +52,8 @@ export interface DocumentItem {
   errorMessage: string | null;
   chunkCount: number;
   pageCount: number | null;
+  sourceType: DocumentSourceType;
+  lineCount: number | null;
   createdAt: string;
   updatedAt: string;
   processedAt: string | null;
@@ -43,6 +66,8 @@ export interface Citation {
   documentName: string;
   page: number | null;
   headingPath: string | null;
+  startLine: number | null;
+  endLine: number | null;
   snippet: string;
   score: number;
 }
@@ -81,4 +106,10 @@ export interface RetrievalResult {
   denseRank: number | null;
   sparseRank: number | null;
   rrfScore: number;
+  sourceType: DocumentSourceType;
+  startLine: number | null;
+  endLine: number | null;
+  language: string | null;
+  symbolName: string | null;
+  symbolKind: string | null;
 }

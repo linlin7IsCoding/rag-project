@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
 import { AppError } from '../../lib/errors.js';
 import type { EmbeddingProvider } from '../ingestion/embedder.js';
+import { identifierTokens, queryIdentifiers } from '../code/code-tsv.js';
 import { segmentForTsv } from '../ingestion/jieba.js';
 
 export interface RetrievalTuning {
@@ -22,6 +23,8 @@ export interface HybridSearchParams {
   topK: number;
 }
 
+export type RetrievalSourceType = 'upload' | 'github';
+
 export interface RetrievalResult {
   chunkId: string;
   documentId: string;
@@ -32,9 +35,17 @@ export interface RetrievalResult {
   denseRank: number | null;
   sparseRank: number | null;
   rrfScore: number;
+  sourceType: RetrievalSourceType;
+  startLine: number | null;
+  endLine: number | null;
+  language: string | null;
+  symbolName: string | null;
+  symbolKind: string | null;
 }
 
 const DEFAULT_TUNING: RetrievalTuning = { denseTop: 20, sparseTop: 20, rrfK: 60 };
+/** Exact symbol-name matches carry 3x the weight of a single hybrid arm at the same rank. */
+const SYMBOL_ARM_WEIGHT = 3;
 
 interface RetrievalRow {
   chunk_id: string;
@@ -46,6 +57,12 @@ interface RetrievalRow {
   dense_rk: number | string | null;
   sparse_rk: number | string | null;
   rrf_score: number | string;
+  source_type: string;
+  start_line: number | null;
+  end_line: number | null;
+  language: string | null;
+  symbol_name: string | null;
+  symbol_kind: string | null;
 }
 
 function toRank(value: number | string | null): number | null {
@@ -67,11 +84,38 @@ export async function hybridSearch(
   if (!embedding) return [];
 
   const vector = `[${embedding.join(',')}]`;
-  const segmented = segmentForTsv(query);
+  const cjkSegmented = segmentForTsv(query);
+  const identifierSegmented = identifierTokens(query).join(' ');
   const kbList = sql.join(
     params.kbIds.map((id) => sql`${id}::uuid`),
     sql`, `,
   );
+  const queryIdents = queryIdentifiers(query);
+  const symbolArm =
+    queryIdents.length > 0
+      ? sql`SELECT m.id, ROW_NUMBER() OVER (ORDER BY m.priority, m.start_line NULLS LAST, m.id)::int AS rk
+             FROM (
+               SELECT cs.chunk_id AS id,
+                      MIN(CASE WHEN lower(cs.name) IN (${sql.join(
+                        queryIdents.map((ident) => sql`${ident}`),
+                        sql`, `,
+                      )}) THEN 0 ELSE 1 END) AS priority,
+                      MIN(cs.start_line) AS start_line
+               FROM code_symbols cs
+               JOIN documents d ON d.id = cs.document_id
+               WHERE cs.kb_id IN (${kbList}) AND d.status = 'ready'
+                 AND lower(cs.qualified_name) IN (${sql.join(
+                   queryIdents.map((ident) => sql`${ident}`),
+                   sql`, `,
+                 )})
+                  OR (cs.kb_id IN (${kbList}) AND d.status = 'ready'
+                      AND lower(cs.name) IN (${sql.join(
+                        queryIdents.map((ident) => sql`${ident}`),
+                        sql`, `,
+                      )}))
+               GROUP BY cs.chunk_id
+             ) m`
+      : sql`SELECT NULL::uuid AS id, NULL::int AS rk WHERE false`;
 
   const rows = (await deps.db.execute(sql`
     WITH dense AS (
@@ -83,22 +127,28 @@ export async function hybridSearch(
       LIMIT ${tuning.denseTop}::int
     ),
     sparse AS (
-      SELECT c.id, ROW_NUMBER() OVER (ORDER BY ts_rank_cd(c.content_tsv, q) DESC)::int AS rk
+      SELECT c.id, ROW_NUMBER() OVER (ORDER BY ts_rank_cd(c.content_tsv, tsq.q) DESC)::int AS rk
       FROM chunks c
       JOIN documents d ON d.id = c.document_id
-      CROSS JOIN plainto_tsquery('simple', ${segmented}) AS q
-      WHERE c.kb_id IN (${kbList}) AND d.status = 'ready' AND c.content_tsv @@ q
-      ORDER BY ts_rank_cd(c.content_tsv, q) DESC
+      CROSS JOIN (
+        SELECT plainto_tsquery('simple', ${cjkSegmented})
+             || plainto_tsquery('simple', ${identifierSegmented}) AS q
+      ) AS tsq
+      WHERE c.kb_id IN (${kbList}) AND d.status = 'ready' AND c.content_tsv @@ tsq.q
+      ORDER BY ts_rank_cd(c.content_tsv, tsq.q) DESC
       LIMIT ${tuning.sparseTop}::int
     ),
+    symbol AS (${symbolArm}),
     fused AS (
-      SELECT COALESCE(dense.id, sparse.id) AS id,
+      SELECT COALESCE(dense.id, sparse.id, symbol.id) AS id,
              dense.rk AS dense_rk,
              sparse.rk AS sparse_rk,
              (COALESCE(1.0 / (${tuning.rrfK}::int + dense.rk), 0)
-              + COALESCE(1.0 / (${tuning.rrfK}::int + sparse.rk), 0))::float8 AS rrf_score
+              + COALESCE(1.0 / (${tuning.rrfK}::int + sparse.rk), 0)
+              + COALESCE(${SYMBOL_ARM_WEIGHT}::float8 / (${tuning.rrfK}::int + symbol.rk), 0))::float8 AS rrf_score
       FROM dense
       FULL OUTER JOIN sparse ON dense.id = sparse.id
+      FULL OUTER JOIN symbol ON symbol.id = COALESCE(dense.id, sparse.id)
     )
     SELECT f.id AS chunk_id,
            c.document_id,
@@ -108,7 +158,13 @@ export async function hybridSearch(
            c.content,
            f.dense_rk,
            f.sparse_rk,
-           f.rrf_score
+           f.rrf_score,
+           d.source_type,
+           c.start_line,
+           c.end_line,
+           c.language,
+           c.symbol_name,
+           c.symbol_kind
     FROM fused f
     JOIN chunks c ON c.id = f.id
     JOIN documents d ON d.id = c.document_id
@@ -126,5 +182,11 @@ export async function hybridSearch(
     denseRank: toRank(row.dense_rk),
     sparseRank: toRank(row.sparse_rk),
     rrfScore: Number(row.rrf_score),
+    sourceType: row.source_type === 'github' ? 'github' : 'upload',
+    startLine: row.start_line,
+    endLine: row.end_line,
+    language: row.language,
+    symbolName: row.symbol_name,
+    symbolKind: row.symbol_kind,
   }));
 }

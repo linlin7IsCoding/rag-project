@@ -24,13 +24,14 @@ import retrievalRoutes from './modules/retrieval/routes.js';
 import healthRoutes from './modules/system/routes.js';
 import userRoutes from './modules/users/routes.js';
 import { EmbeddingUpstreamError } from './modules/ingestion/embedder.js';
-import type { DocumentIngestQueue } from './modules/ingestion/queue.js';
+import type { CodeSyncQueue, DocumentIngestQueue } from './modules/ingestion/queue.js';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 export interface BuildAppOptions {
   databaseUrl?: string;
   logger?: boolean;
   jobQueue?: DocumentIngestQueue;
+  codeSyncQueue?: CodeSyncQueue;
   /** Test override for the chat model; defaults to env-based DeepSeek / scripted fake. */
   chatModel?: () => BaseChatModel;
 }
@@ -89,7 +90,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(dbPlugin, { url: options.databaseUrl ?? env.DATABASE_URL });
   await app.register(authPlugin);
   await app.register(embedderPlugin);
-  await app.register(jobsPlugin, { queue: options.jobQueue });
+  await app.register(jobsPlugin, {
+    queue: options.jobQueue,
+    codeSyncQueue: options.codeSyncQueue,
+  });
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);

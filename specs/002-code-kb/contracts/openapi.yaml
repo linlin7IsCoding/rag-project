@@ -1,0 +1,403 @@
+openapi: 3.1.0
+info:
+  title: RAG Knowledge Base API — Code KB Extension
+  version: 0.2.0
+  description: |
+    002-code-kb 对 001-rag-mvp 契约的增量部分（实现时合并进 `specs/001-rag-mvp/contracts/openapi.yaml`）。
+
+    - 通用约定（鉴权、错误响应结构 `{ error: { code, message, details } }`、UI Message Stream）沿用 001。
+    - 本文件只列出新增或变更的接口与 Schema；未列出的接口保持不变。
+    - 代码知识库只能通过 GitHub 仓库创建，不支持文档上传与逐文件 reprocess。
+    - `POST /chat` 与 `POST /retrieval/search` 的请求体不变；响应/流事件中的 citations 与检索结果新增代码元数据字段。
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: knowledge-bases
+  - name: documents
+  - name: retrieval
+  - name: chat
+paths:
+  /knowledge-bases:
+    get:
+      tags: [knowledge-bases]
+      summary: 知识库列表（响应新增 type 与 repository）
+      responses:
+        '200':
+          description: 知识库列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeBase'
+    post:
+      tags: [knowledge-bases]
+      summary: 创建知识库（支持文档/代码类型）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKnowledgeBaseRequest'
+      responses:
+        '201':
+          description: 已创建；type=code 时已入队首次同步
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeBase'
+        '400':
+          description: 参数校验失败（如非法 GitHub 仓库地址、type=code 缺少 code 字段）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 知识库名称已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /knowledge-bases/{kbId}:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    get:
+      tags: [knowledge-bases]
+      summary: 知识库详情（代码库包含 repository 摘要与同步状态）
+      responses:
+        '200':
+          description: 知识库详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeBase'
+        '404':
+          description: 知识库不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /knowledge-bases/{kbId}/sync:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    post:
+      tags: [knowledge-bases]
+      summary: 触发代码知识库同步（异步）
+      description: |
+        仅 `type=code` 的知识库可用。同步状态为 `pending` 或 `syncing` 时返回 409。
+        成功后将仓库状态置为 `pending` 并入队 `code-repo-sync` 任务，客户端轮询知识库详情与文档列表观察 `pending → syncing → ready | failed`。
+      responses:
+        '202':
+          description: 已入队同步
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeSyncResponse'
+        '400':
+          description: 非代码知识库
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 知识库不存在或未绑定仓库
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 同步正在进行中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /knowledge-bases/{kbId}/documents:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    get:
+      tags: [documents]
+      summary: 文档/代码文件列表（响应项新增 sourceType 与 lineCount）
+      responses:
+        '200':
+          description: 文件列表（代码知识库中 filename 为仓库相对路径）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+    post:
+      tags: [documents]
+      summary: 上传文档（仅文档知识库；代码知识库返回 400）
+      responses:
+        '202':
+          description: 已入队入库（请求/响应 schema 见 001 契约，Document 增加新字段）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          description: 文件校验失败，或目标知识库为代码知识库（不支持上传）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /documents/{documentId}/reprocess:
+    parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [documents]
+      summary: 重试/重新处理（代码文件返回 400，请使用同步接口）
+      responses:
+        '202':
+          description: 已重新入队（文档知识库）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          description: 代码文件不支持单独 reprocess
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /retrieval/search:
+    post:
+      tags: [retrieval]
+      summary: 检索调试（响应结果新增代码元数据）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query, kbIds]
+              properties:
+                query: { type: string, minLength: 1, maxLength: 2000 }
+                kbIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
+                topK: { type: integer, minimum: 1, maximum: 10, default: 6 }
+      responses:
+        '200':
+          description: 命中结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RetrievalResult'
+
+  /chat:
+    post:
+      tags: [chat]
+      summary: 流式问答（所选知识库含代码文件时新增代码工具）
+      description: |
+        请求/响应协议与 001 一致。新增行为：
+        - 当所选知识库存在 ready 代码文件时，Agent 额外可用工具 `read_code_file` 与 `find_code_references`（受 `AGENT_MAX_CODE_READS` 预算约束）；
+        - 流式 `data-citations` 与持久化 citations 新增 `startLine` / `endLine`（代码引用为相对路径 + 行号范围）。
+      responses:
+        '200':
+          description: AI SDK UI Message Stream（text/event-stream）
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    KbId:
+      name: kbId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+
+    KnowledgeBaseType:
+      type: string
+      enum: [document, code]
+
+    CodeRepositorySummary:
+      type: object
+      required: [repoUrl, owner, name, ref, currentCommitSha, status, errorMessage, fileCount, chunkCount, lastSyncedAt]
+      properties:
+        repoUrl: { type: string, format: uri, example: 'https://github.com/owner/repo' }
+        owner: { type: string }
+        name: { type: string }
+        ref:
+          type: [string, 'null']
+          description: 用户指定的分支/标签/commit；null 表示仓库默认分支
+        currentCommitSha:
+          type: [string, 'null']
+          description: 最近一次成功同步的 commit SHA
+        status:
+          type: string
+          enum: [pending, syncing, ready, failed]
+        errorMessage:
+          type: [string, 'null']
+          description: 对用户安全的失败原因
+        fileCount: { type: integer, minimum: 0 }
+        chunkCount: { type: integer, minimum: 0 }
+        lastSyncedAt:
+          type: [string, 'null']
+          format: date-time
+
+    KnowledgeBase:
+      type: object
+      required: [id, name, description, type, repository, documentCount, readyDocumentCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/KnowledgeBaseType' }
+        repository:
+          oneOf:
+            - $ref: '#/components/schemas/CodeRepositorySummary'
+            - type: 'null'
+          description: 仅 type=code 时非空
+        documentCount: { type: integer, minimum: 0 }
+        readyDocumentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateKnowledgeBaseRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        type:
+          allOf:
+            - $ref: '#/components/schemas/KnowledgeBaseType'
+          default: document
+        code:
+          type: object
+          description: type=code 时必填；type=document 时禁止提供
+          required: [repoUrl]
+          properties:
+            repoUrl:
+              type: string
+              format: uri
+              pattern: '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?/?$'
+              example: 'https://github.com/linlin7IsCoding/rag-project'
+            ref:
+              type: string
+              maxLength: 200
+              description: 可选的分支/标签/commit；缺省为仓库默认分支
+
+    CodeSyncResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending]
+
+    DocumentSourceType:
+      type: string
+      enum: [upload, github]
+
+    Document:
+      type: object
+      required: [id, kbId, filename, mimeType, sizeBytes, sourceType, status, errorMessage, chunkCount, pageCount, lineCount, createdAt, updatedAt, processedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kbId: { type: string, format: uuid }
+        filename:
+          type: string
+          description: 上传文档为文件名；代码文件为仓库内相对路径
+        mimeType: { type: string }
+        sizeBytes: { type: integer, minimum: 0 }
+        sourceType: { $ref: '#/components/schemas/DocumentSourceType' }
+        status: { type: string, enum: [pending, processing, ready, failed] }
+        errorMessage: { type: [string, 'null'] }
+        chunkCount: { type: integer, minimum: 0 }
+        pageCount: { type: [integer, 'null'] }
+        lineCount:
+          type: [integer, 'null']
+          description: 代码文件总行数；上传文档为 null
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        processedAt: { type: [string, 'null'], format: date-time }
+
+    RetrievalResult:
+      type: object
+      required:
+        - chunkId
+        - documentId
+        - documentName
+        - page
+        - headingPath
+        - content
+        - denseRank
+        - sparseRank
+        - rrfScore
+        - sourceType
+        - startLine
+        - endLine
+        - language
+        - symbolName
+        - symbolKind
+      properties:
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        documentName: { type: string }
+        page: { type: [integer, 'null'] }
+        headingPath: { type: [string, 'null'] }
+        content: { type: string }
+        denseRank: { type: [integer, 'null'] }
+        sparseRank: { type: [integer, 'null'] }
+        rrfScore: { type: number }
+        sourceType: { $ref: '#/components/schemas/DocumentSourceType' }
+        startLine: { type: [integer, 'null'], description: 代码切片起始行（1-based） }
+        endLine: { type: [integer, 'null'], description: 代码切片结束行（含） }
+        language:
+          type: [string, 'null']
+          enum: [typescript, tsx, javascript, jsx, python, text, null]
+        symbolName: { type: [string, 'null'] }
+        symbolKind:
+          type: [string, 'null']
+          description: 'function | class | method | interface | type | enum | variable | module'
+
+    CitationSnapshot:
+      type: object
+      required: [rank, chunkId, documentId, documentName, page, headingPath, snippet, score, startLine, endLine]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        chunkId: { type: [string, 'null'], format: uuid }
+        documentId: { type: [string, 'null'], format: uuid }
+        documentName:
+          type: string
+          description: 文档文件名；代码引用为仓库相对路径
+        page: { type: [integer, 'null'] }
+        headingPath: { type: [string, 'null'], description: 文档为标题路径；代码为符号面包屑（如 Class > method） }
+        snippet: { type: string }
+        score: { type: number }
+        startLine: { type: [integer, 'null'] }
+        endLine: { type: [integer, 'null'] }

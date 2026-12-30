@@ -33,6 +33,16 @@ cp .env.example .env
 
 其余可选项（端口、模型名、chunk 参数、检索 topK 等）见 `.env.example` 注释与 plan.md。
 
+代码知识库（002-code-kb）相关可选变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `GITHUB_TOKEN` | 空 | 仅服务端使用的只读 GitHub token（可访问私有仓库、避免匿名限流）；不填时只能同步公开仓库 |
+| `GITHUB_API_BASE_URL` / `GITHUB_TARBALL_BASE_URL` | `https://api.github.com` / `https://codeload.github.com` | 测试或 GitHub Enterprise 代理时可覆盖（仅测试使用，生产保持默认） |
+| `CODE_MAX_FILES` / `CODE_MAX_TOTAL_BYTES` / `CODE_MAX_TARBALL_BYTES` / `CODE_MAX_FILE_BYTES` | 1000 / 20MB / 100MB / 200KB | 仓库同步与单文件上限 |
+| `CODE_READ_MAX_LINES` / `AGENT_MAX_CODE_READS` | 200 / 4 | `read_code_file` 单次最大行数与代码工具共享调用预算 |
+| `AGENT_MAX_SEARCH_CALLS` / `AGENT_RECURSION_LIMIT` | 2 / 24 | Agent 单轮检索次数上限与 LangGraph 最大步数（代码问答多步工具调用需要更高步数上限） |
+
 ## 启动（开发模式）
 
 ```bash
@@ -63,7 +73,9 @@ pnpm dev
 3. **问答与引用**（US3）：进入「对话」，选择「测试库」，提问文档中明确存在的问题 → 观察流式回答、`[n]` 引用标注与来源面板；再问一个文档中不存在的问题 → 应明确回答未找到且无引用。
 4. **会话历史**（US4）：刷新页面 → 侧栏出现该会话，点开可看到完整消息与引用；重命名、删除正常。
 5. **检索调试与评测**（US5）：打开「检索调试」输入查询查看三路排名；运行 `pnpm eval` 查看 hit rate@K、MRR、引用准确率与无答案拒答率。评测默认使用黄金集 `eval/golden.jsonl`（面向知识库「测试文档」+《具体需求文档.pdf》），运行前需先 `pnpm dev` 启动 API 并完成文档入库；常用参数：`pnpm eval -- --no-chat`（仅检索指标）、`--limit 3`（抽样前 3 题，不做阈值判定）、`--update-baseline`（将本次结果写入 `eval/baseline.json`）。
-6. **质量门禁**：`pnpm lint && pnpm typecheck && pnpm test` 全部通过。
+6. **代码知识库**（002-code-kb）：进入「知识库」→「新建知识库」选择类型「代码知识库（GitHub 仓库）」，填写仓库地址（如 `https://github.com/sindresorhus/ky`）与可选分支/提交 → 创建后在详情页观察 `等待同步 → 同步中 → 已就绪`，仓库面板显示 commit、文件数与切片数，下方文件表格列出路径/状态/切片数/行数/大小；点击「重新同步」无变化时不会重新嵌入；失败时显示安全文案并可「重试同步」；代码知识库不支持上传文档与逐文件重处理。随后在「检索调试」查询代码问题（展示路径、行号、语言与符号徽标），在「对话」选择代码知识库询问“某函数在哪定义、被谁调用”，观察 `find_code_references` / `read_code_file` 工具卡片与带 `路径:行号范围` 的引用卡片。
+7. **代码评测**：创建名为「ky 代码库」的代码知识库（仓库 `https://github.com/sindresorhus/ky`）并等待就绪，然后运行 `pnpm eval -- --golden eval/code-golden.jsonl --baseline eval/code-baseline.json --update-baseline`；`--no-chat` 只跑检索指标。阈值与指标说明见 README「代码知识库评测」。
+8. **质量门禁**：`pnpm lint && pnpm typecheck && pnpm test` 全部通过。
 
 ## 测试
 
@@ -97,3 +109,6 @@ docker compose --profile prod up -d --build
 - **中文检索效果差**：确认切片入库时已写入 `content_tsv`（`SELECT count(*) FROM chunks WHERE content_tsv IS NULL OR content_tsv = ''::tsvector` 应为 0）。
 - **改了 `EMBEDDING_MODEL` 后检索无结果**：不同模型的向量不兼容，需对该知识库所有文档执行重新处理（更换维度还需新迁移重建列与索引）。
 - **端口被占用**：修改 `.env` 的 `PORT` 与 `vite.config.ts` 代理目标。
+- **代码知识库同步失败提示“仓库不存在或无权访问”**：确认地址为 `https://github.com/owner/repo` 根地址且仓库存在；私有仓库需在 `.env` 配置有读取权限的 `GITHUB_TOKEN` 后重试同步（`GITHUB_TOKEN` 仅在服务端使用，不会返回前端或写入日志）。
+- **代码知识库提示“GitHub 请求受限”**：匿名访问 GitHub API 有频率限制，配置 `GITHUB_TOKEN` 后重试；tarball 下载走 codeload 不占 REST 配额。
+- **代码知识库提示“仓库超出大小或文件数量上限”**：仓库超过 `CODE_MAX_FILES`（默认 1000）、`CODE_MAX_TOTAL_BYTES`（20MB）或 `CODE_MAX_TARBALL_BYTES`（100MB），可在 `.env` 调整后重试。

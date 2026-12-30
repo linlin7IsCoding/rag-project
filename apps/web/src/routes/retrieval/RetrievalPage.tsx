@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { FileText, Loader2, Search } from 'lucide-react';
+import { FileCode2, FileText, Loader2, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -22,19 +22,40 @@ import KbMultiSelect from '@/routes/chat/KbMultiSelect';
 const TOP_K_OPTIONS = [3, 5, 6, 8, 10];
 
 function ResultCard({ rank, result }: { rank: number; result: RetrievalResult }) {
+  const isCode = result.sourceType === 'github';
   const location = formatCitationLocation(result);
+  const symbolLabel = isCode && result.symbolName
+    ? `${result.symbolKind ?? 'symbol'} ${result.symbolName}`
+    : null;
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Badge className="shrink-0">#{rank}</Badge>
-            <FileText className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate text-sm font-medium" title={result.documentName}>
+            {isCode ? (
+              <FileCode2 className="size-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <FileText className="size-4 shrink-0 text-muted-foreground" />
+            )}
+            <span
+              className={`truncate text-sm font-medium ${isCode ? 'font-mono' : ''}`}
+              title={result.documentName}
+            >
               {result.documentName}
             </span>
             {location && (
               <span className="shrink-0 text-xs text-muted-foreground">· {location}</span>
+            )}
+            {isCode && result.language && (
+              <Badge variant="outline" className="shrink-0 font-mono text-[10px] font-normal">
+                {result.language}
+              </Badge>
+            )}
+            {symbolLabel && (
+              <Badge variant="outline" className="max-w-48 shrink-0 truncate font-mono text-[10px] font-normal">
+                {symbolLabel}
+              </Badge>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">

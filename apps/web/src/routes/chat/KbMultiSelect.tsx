@@ -41,7 +41,7 @@ export default function KbMultiSelect({
         >
           <Database className="size-3.5" />
           {selectedIds.length > 0
-            ? `已选 ${selectedIds.length} 个知识库 · ${readyTotal} 篇就绪`
+            ? `已选 ${selectedIds.length} 个知识库 · ${readyTotal} 项就绪`
             : '选择知识库'}
           <ChevronDown className="size-3.5 opacity-60" />
         </Button>
@@ -54,7 +54,7 @@ export default function KbMultiSelect({
         )}
         {!loading && kbs.length === 0 && (
           <div className="px-2 py-1.5 text-xs text-muted-foreground">
-            还没有知识库，请先到「知识库」页面创建并上传文档
+            还没有知识库，请先到「知识库」页面创建文档知识库或连接 GitHub 代码仓库
           </div>
         )}
         {kbs.map((kb) => (
@@ -65,9 +65,16 @@ export default function KbMultiSelect({
             onSelect={(event) => event.preventDefault()}
           >
             <span className="flex flex-1 items-center justify-between gap-2">
-              <span className="truncate">{kb.name}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{kb.name}</span>
+                {kb.type === 'code' && (
+                  <span className="shrink-0 rounded bg-canvas-soft px-1 py-0.5 text-[10px] leading-none text-ink-soft">
+                    代码
+                  </span>
+                )}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {kb.readyDocumentCount}/{kb.documentCount} 就绪
+                {kb.readyDocumentCount}/{kb.documentCount} {kb.type === 'code' ? '文件' : '就绪'}
               </span>
             </span>
           </DropdownMenuCheckboxItem>

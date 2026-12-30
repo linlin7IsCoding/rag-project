@@ -4,6 +4,7 @@ import type {
   ConversationSummary,
   DocumentItem,
   KnowledgeBase,
+  KnowledgeBaseType,
   RetrievalResult,
   User,
   UserRole,
@@ -108,6 +109,8 @@ export const usersApi = {
 export interface KnowledgeBaseInput {
   name: string;
   description?: string;
+  type?: KnowledgeBaseType;
+  code?: { repoUrl: string; ref?: string };
 }
 
 export const kbApi = {
@@ -118,6 +121,8 @@ export const kbApi = {
   update: (kbId: string, input: Partial<{ name: string; description: string | null }>) =>
     apiFetch<KnowledgeBase>(`/knowledge-bases/${kbId}`, { method: 'PATCH', body: input }),
   remove: (kbId: string) => apiFetch<void>(`/knowledge-bases/${kbId}`, { method: 'DELETE' }),
+  sync: (kbId: string) =>
+    apiFetch<{ status: 'pending' }>(`/knowledge-bases/${kbId}/sync`, { method: 'POST' }),
 };
 
 export const documentsApi = {

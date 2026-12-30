@@ -40,7 +40,17 @@ const envSchema = z
     HISTORY_WINDOW: z.coerce.number().int().positive().default(10),
 
     AGENT_MAX_SEARCH_CALLS: z.coerce.number().int().positive().default(2),
-    AGENT_RECURSION_LIMIT: z.coerce.number().int().positive().default(8),
+    AGENT_RECURSION_LIMIT: z.coerce.number().int().positive().default(24),
+
+    GITHUB_TOKEN: z.string().default(''),
+    GITHUB_API_BASE_URL: z.url().default('https://api.github.com'),
+    GITHUB_TARBALL_BASE_URL: z.url().default('https://codeload.github.com'),
+    CODE_MAX_FILE_BYTES: z.coerce.number().int().positive().default(200 * 1024),
+    CODE_MAX_FILES: z.coerce.number().int().positive().default(1000),
+    CODE_MAX_TOTAL_BYTES: z.coerce.number().int().positive().default(20 * 1024 * 1024),
+    CODE_MAX_TARBALL_BYTES: z.coerce.number().int().positive().default(100 * 1024 * 1024),
+    CODE_READ_MAX_LINES: z.coerce.number().int().positive().default(200),
+    AGENT_MAX_CODE_READS: z.coerce.number().int().positive().default(4),
 
     LLM_PROVIDER: z.enum(['deepseek', 'fake']).default('deepseek'),
     EMBEDDING_PROVIDER: z.enum(['siliconflow', 'fake']).default('siliconflow'),

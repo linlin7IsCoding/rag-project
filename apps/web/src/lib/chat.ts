@@ -44,10 +44,17 @@ export function extractToolInfo(part: unknown): ToolPartInfo | null {
 }
 
 export function extractToolQuery(input: unknown): string | null {
-  if (input && typeof input === 'object' && 'query' in input) {
-    const query = (input as { query?: unknown }).query;
-    if (typeof query === 'string') return query;
+  if (!input || typeof input !== 'object') return null;
+  const record = input as Record<string, unknown>;
+  if (typeof record.query === 'string') return record.query;
+  if (typeof record.path === 'string') {
+    const start = typeof record.startLine === 'number' ? record.startLine : null;
+    const end = typeof record.endLine === 'number' ? record.endLine : null;
+    if (start !== null && end !== null && end !== start) return `${record.path}:${start}-${end}`;
+    if (start !== null) return `${record.path}:${start}`;
+    return record.path;
   }
+  if (typeof record.symbol === 'string') return record.symbol;
   return null;
 }
 
@@ -57,9 +64,22 @@ export function countToolHits(output: unknown): number {
   return matches ? matches.length : 0;
 }
 
-export function formatCitationLocation(citation: Pick<Citation, 'page' | 'headingPath'>): string {
+export function formatLineRange(
+  startLine: number | null | undefined,
+  endLine: number | null | undefined,
+): string | null {
+  if (typeof startLine !== 'number') return null;
+  if (typeof endLine === 'number' && endLine !== startLine) return `第 ${startLine}-${endLine} 行`;
+  return `第 ${startLine} 行`;
+}
+
+export function formatCitationLocation(
+  citation: Pick<Citation, 'page' | 'headingPath' | 'startLine' | 'endLine'>,
+): string {
   const parts: string[] = [];
   if (typeof citation.page === 'number') parts.push(`第 ${citation.page} 页`);
+  const lines = formatLineRange(citation.startLine, citation.endLine);
+  if (lines) parts.push(lines);
   if (citation.headingPath) parts.push(citation.headingPath);
   return parts.join(' / ');
 }

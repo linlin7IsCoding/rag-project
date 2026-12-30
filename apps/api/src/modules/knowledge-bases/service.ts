@@ -1,16 +1,27 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import type { Database } from '../../db/client.js';
-import { documents, knowledgeBases } from '../../db/schema.js';
+import {
+  codeRepositories,
+  documents,
+  knowledgeBases,
+  type CodeRepository,
+  type KnowledgeBase,
+} from '../../db/schema.js';
 import { AppError, isUniqueViolation } from '../../lib/errors.js';
-import type { KnowledgeBaseRowWithCounts } from './dto.js';
+import { parseRepoRef, parseRepoUrl } from '../code/repo-url.js';
+import {
+  toCodeRepositorySummary,
+  type KnowledgeBaseRowWithCounts,
+} from './dto.js';
 
 const countsSelection = {
   id: knowledgeBases.id,
   name: knowledgeBases.name,
   description: knowledgeBases.description,
+  type: knowledgeBases.type,
   createdAt: knowledgeBases.createdAt,
   updatedAt: knowledgeBases.updatedAt,
   documentCount: sql<number>`count(${documents.id})::int`,
@@ -18,13 +29,41 @@ const countsSelection = {
     sql<number>`(count(${documents.id}) filter (where ${documents.status} = 'ready'))::int`,
 };
 
+type CountsRow = Omit<KnowledgeBaseRowWithCounts, 'type' | 'repository'> & { type: string };
+
+async function attachRepositories(
+  db: Database,
+  rows: CountsRow[],
+): Promise<KnowledgeBaseRowWithCounts[]> {
+  if (rows.length === 0) return [];
+  const repos = await db
+    .select()
+    .from(codeRepositories)
+    .where(
+      inArray(
+        codeRepositories.kbId,
+        rows.map((row) => row.id),
+      ),
+    );
+  const byKb = new Map(repos.map((repo) => [repo.kbId, repo]));
+  return rows.map((row) => {
+    const repo = byKb.get(row.id);
+    return {
+      ...row,
+      type: row.type === 'code' ? 'code' : 'document',
+      repository: repo ? toCodeRepositorySummary(repo) : null,
+    };
+  });
+}
+
 export async function listKnowledgeBases(db: Database): Promise<KnowledgeBaseRowWithCounts[]> {
-  return db
+  const rows = await db
     .select(countsSelection)
     .from(knowledgeBases)
     .leftJoin(documents, eq(documents.kbId, knowledgeBases.id))
     .groupBy(knowledgeBases.id)
     .orderBy(desc(knowledgeBases.createdAt));
+  return attachRepositories(db, rows);
 }
 
 export async function getKnowledgeBase(
@@ -40,7 +79,8 @@ export async function getKnowledgeBase(
     .limit(1);
 
   if (!row) throw AppError.notFound('知识库不存在');
-  return row;
+  const [withRepo] = await attachRepositories(db, [row]);
+  return withRepo!;
 }
 
 async function assertNameAvailable(db: Database, name: string, excludeId?: string): Promise<void> {
@@ -52,6 +92,20 @@ async function assertNameAvailable(db: Database, name: string, excludeId?: strin
     .where(and(...conditions))
     .limit(1);
   if (existing) throw AppError.conflict('知识库名称已存在');
+}
+
+function toDocumentKbRow(kb: KnowledgeBase, counts: { documentCount: number; readyDocumentCount: number }): KnowledgeBaseRowWithCounts {
+  return {
+    id: kb.id,
+    name: kb.name,
+    description: kb.description,
+    type: kb.type === 'code' ? 'code' : 'document',
+    repository: null,
+    documentCount: counts.documentCount,
+    readyDocumentCount: counts.readyDocumentCount,
+    createdAt: kb.createdAt,
+    updatedAt: kb.updatedAt,
+  };
 }
 
 export async function createKnowledgeBase(
@@ -69,15 +123,73 @@ export async function createKnowledgeBase(
       })
       .returning();
     if (!created) throw new Error('failed to insert knowledge base');
-    return {
-      id: created.id,
-      name: created.name,
-      description: created.description,
-      documentCount: 0,
-      readyDocumentCount: 0,
-      createdAt: created.createdAt,
-      updatedAt: created.updatedAt,
-    };
+    return toDocumentKbRow(created, { documentCount: 0, readyDocumentCount: 0 });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw AppError.conflict('知识库名称已存在');
+    throw error;
+  }
+}
+
+export interface CreateCodeKnowledgeBaseInput {
+  name: string;
+  description?: string;
+  createdBy: string;
+  repoUrl: string;
+  ref?: string;
+}
+
+export interface CreatedCodeKnowledgeBase {
+  kb: KnowledgeBaseRowWithCounts;
+  repository: CodeRepository;
+}
+
+export async function createCodeKnowledgeBase(
+  db: Database,
+  input: CreateCodeKnowledgeBaseInput,
+): Promise<CreatedCodeKnowledgeBase> {
+  const parsed = parseRepoUrl(input.repoUrl);
+  const ref = parseRepoRef(input.ref);
+  await assertNameAvailable(db, input.name);
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [kb] = await tx
+        .insert(knowledgeBases)
+        .values({
+          name: input.name,
+          description: input.description ?? null,
+          type: 'code',
+          createdBy: input.createdBy,
+        })
+        .returning();
+      if (!kb) throw new Error('failed to insert knowledge base');
+      const [repository] = await tx
+        .insert(codeRepositories)
+        .values({
+          kbId: kb.id,
+          repoUrl: parsed.repoUrl,
+          owner: parsed.owner,
+          name: parsed.name,
+          ref,
+          createdBy: input.createdBy,
+        })
+        .returning();
+      if (!repository) throw new Error('failed to insert code repository');
+      return {
+        kb: {
+          id: kb.id,
+          name: kb.name,
+          description: kb.description,
+          type: 'code',
+          repository: toCodeRepositorySummary(repository),
+          documentCount: 0,
+          readyDocumentCount: 0,
+          createdAt: kb.createdAt,
+          updatedAt: kb.updatedAt,
+        },
+        repository,
+      };
+    });
   } catch (error) {
     if (isUniqueViolation(error)) throw AppError.conflict('知识库名称已存在');
     throw error;
@@ -115,8 +227,10 @@ export async function deleteKnowledgeBase(
   const [deleted] = await db
     .delete(knowledgeBases)
     .where(eq(knowledgeBases.id, kbId))
-    .returning({ id: knowledgeBases.id });
+    .returning({ id: knowledgeBases.id, type: knowledgeBases.type });
   if (!deleted) throw AppError.notFound('知识库不存在');
 
-  await rm(path.join(uploadDir, kbId), { recursive: true, force: true }).catch(() => {});
+  if (deleted.type !== 'code') {
+    await rm(path.join(uploadDir, kbId), { recursive: true, force: true }).catch(() => {});
+  }
 }

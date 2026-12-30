@@ -484,6 +484,12 @@ describe('US3 chat streaming', () => {
       denseRank: 1,
       sparseRank: null,
       rrfScore: 0.5,
+      sourceType: 'upload' as const,
+      startLine: null,
+      endLine: null,
+      language: null,
+      symbolName: null,
+      symbolKind: null,
     };
     const first = registry.register({ ...base, chunkId: 'c1' });
     const second = registry.register({ ...base, chunkId: 'c2' });
@@ -638,6 +644,71 @@ describe('US3 chat streaming', () => {
     expect(await app.db.select().from(citations)).toHaveLength(0);
   });
 
+  it('maps agent recursion-limit failures to a clear error without leaking internals', async () => {
+    const { user } = await createMember();
+    const { kb } = await seedKnowledgeBase(user.id, '知识库', {
+      filename: 'a.pdf',
+      status: 'ready',
+      chunks: [{ content: '光合作用是植物将光能转化为化学能的过程' }],
+    });
+
+    const controller = new AbortController();
+    const { conversationId, stream } = await createChatStream(
+      {
+        db: app.db,
+        embedder: app.embedder,
+        createModel: () =>
+          new ScriptedFakeChatModel({
+            steps: [
+              { toolCalls: [{ name: RETRIEVAL_TOOL_NAME, args: { query: '光合作用' } }] },
+              { toolCalls: [{ name: RETRIEVAL_TOOL_NAME, args: { query: '光合作用' } }] },
+              { text: '不会被使用' },
+            ],
+          }),
+        config: {
+          topK: env.RETRIEVAL_TOP_K,
+          historyWindow: env.HISTORY_WINDOW,
+          maxSearchCalls: 5,
+          maxCodeReads: env.AGENT_MAX_CODE_READS,
+          codeReadMaxLines: env.CODE_READ_MAX_LINES,
+          recursionLimit: 4,
+          modelName: 'fake',
+        },
+      },
+      {
+        userId: user.id,
+        conversationId: null,
+        kbIds: [kb.id],
+        uiMessages: uiMessages([{ role: 'user', text: '光合作用' }]) as unknown as UIMessage[],
+        signal: controller.signal,
+      },
+    );
+
+    const reader = stream.getReader();
+    const received: UIMessageChunk[] = [];
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received.push(value);
+    }
+
+    const errorChunk = received.find((chunk) => chunk.type === 'error');
+    expect(errorChunk?.errorText).toBe('分析步骤超出上限，请缩小问题范围或稍后重试');
+    expect(JSON.stringify(received)).not.toContain('Recursion');
+
+    const rows = await app.db
+      .select()
+      .from(messages)
+      .where(sql`${messages.conversationId} = ${conversationId}`)
+      .orderBy(messages.createdAt);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      role: 'assistant',
+      status: 'failed',
+      errorMessage: '分析步骤超出上限，请缩小问题范围或稍后重试',
+    });
+  });
+
   it('persists partial content as interrupted when generation is aborted', async () => {
     const { user } = await createMember();
     const { kb } = await seedKnowledgeBase(user.id, '知识库', {
@@ -663,6 +734,8 @@ describe('US3 chat streaming', () => {
           topK: env.RETRIEVAL_TOP_K,
           historyWindow: env.HISTORY_WINDOW,
           maxSearchCalls: env.AGENT_MAX_SEARCH_CALLS,
+          maxCodeReads: env.AGENT_MAX_CODE_READS,
+          codeReadMaxLines: env.CODE_READ_MAX_LINES,
           recursionLimit: env.AGENT_RECURSION_LIMIT,
           modelName: 'fake',
         },

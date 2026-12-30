@@ -85,7 +85,15 @@ function ToolPartView({ tool }: { tool: ToolPartInfo }) {
   const running = tool.state === 'input-streaming' || tool.state === 'input-available';
 
   let title = '正在检索知识库…';
-  if (running) {
+  if (tool.toolName === 'read_code_file') {
+    if (running) title = query ? `正在读取代码文件：${query}` : '正在读取代码文件…';
+    else if (tool.state === 'output-available') title = `已读取代码文件${query ? `：${query}` : ''}`;
+    else if (tool.state === 'output-error') title = `读取代码文件失败${query ? `：${query}` : ''}`;
+  } else if (tool.toolName === 'find_code_references') {
+    if (running) title = query ? `正在查找符号引用：${query}` : '正在查找符号引用…';
+    else if (tool.state === 'output-available') title = `已查找符号引用${query ? `：${query}` : ''}`;
+    else if (tool.state === 'output-error') title = `查找符号引用失败${query ? `：${query}` : ''}`;
+  } else if (running) {
     title = query ? `正在检索知识库：${query}` : '正在检索知识库…';
   } else if (tool.state === 'output-available') {
     title = `已检索知识库${query ? `：${query}` : ''}（命中 ${hits} 条）`;

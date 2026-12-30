@@ -177,9 +177,27 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 description: { type: string, maxLength: 500 }
+                type:
+                  type: string
+                  enum: [document, code]
+                  default: document
+                  description: 知识库类型（创建后不可修改）；code 为 GitHub 代码知识库
+                code:
+                  type: object
+                  description: type=code 时必填；type=document 时禁止提供
+                  required: [repoUrl]
+                  properties:
+                    repoUrl:
+                      type: string
+                      format: uri
+                      pattern: '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?/?$'
+                    ref:
+                      type: string
+                      maxLength: 200
+                      description: 可选的分支/标签/commit；缺省为仓库默认分支
       responses:
         '201':
-          description: 已创建
+          description: 已创建（type=code 时已入队首次同步）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/KnowledgeBase' }
@@ -226,6 +244,25 @@ paths:
       responses:
         '204': { description: 已删除 }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /knowledge-bases/{kbId}/sync:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    post:
+      tags: [knowledge-bases]
+      summary: 触发代码知识库同步（异步）
+      description: |
+        仅 `type=code` 的知识库可用；同步状态为 `pending` 或 `syncing` 时返回 409。
+        成功后将仓库状态置为 `pending` 并入队 `code-repo-sync` 任务。
+      responses:
+        '202':
+          description: 已入队同步
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CodeSyncResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /knowledge-bases/{kbId}/documents:
     parameters:
@@ -297,13 +334,14 @@ paths:
     post:
       tags: [documents]
       summary: 重试/重新处理
-      description: 将 failed 文档重试，或将 ready 文档重新解析切分并替换全部切片。处理进行中重复调用返回 409。
+      description: 将 failed 文档重试，或将 ready 文档重新解析切分并替换全部切片。处理进行中重复调用返回 409。代码文件不支持单独 reprocess（返回 400，请使用知识库同步接口）。
       responses:
         '202':
           description: 已重新入队
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Document' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -542,13 +580,40 @@ components:
         isActive: { type: boolean }
         createdAt: { type: string, format: date-time }
 
+    CodeRepositorySummary:
+      type: object
+      required: [repoUrl, owner, name, ref, currentCommitSha, status, errorMessage, fileCount, chunkCount, lastSyncedAt]
+      properties:
+        repoUrl: { type: string, format: uri }
+        owner: { type: string }
+        name: { type: string }
+        ref: { type: string, nullable: true }
+        currentCommitSha: { type: string, nullable: true }
+        status: { type: string, enum: [pending, syncing, ready, failed] }
+        errorMessage: { type: string, nullable: true }
+        fileCount: { type: integer }
+        chunkCount: { type: integer }
+        lastSyncedAt: { type: string, format: date-time, nullable: true }
+
+    CodeSyncResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [pending] }
+
     KnowledgeBase:
       type: object
-      required: [id, name, documentCount, readyDocumentCount, createdAt, updatedAt]
+      required: [id, name, type, repository, documentCount, readyDocumentCount, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         description: { type: string, nullable: true }
+        type: { type: string, enum: [document, code] }
+        repository:
+          allOf:
+            - $ref: '#/components/schemas/CodeRepositorySummary'
+          nullable: true
+          description: 仅 type=code 时非空
         documentCount: { type: integer }
         readyDocumentCount: { type: integer }
         createdAt: { type: string, format: date-time }
@@ -556,17 +621,21 @@ components:
 
     Document:
       type: object
-      required: [id, kbId, filename, mimeType, sizeBytes, status, chunkCount, createdAt, updatedAt]
+      required: [id, kbId, filename, mimeType, sizeBytes, sourceType, status, chunkCount, lineCount, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         kbId: { type: string, format: uuid }
-        filename: { type: string }
+        filename:
+          type: string
+          description: 上传文档为文件名；代码文件为仓库内相对路径
         mimeType: { type: string }
         sizeBytes: { type: integer }
+        sourceType: { type: string, enum: [upload, github] }
         status: { type: string, enum: [pending, processing, ready, failed] }
         errorMessage: { type: string, nullable: true }
         chunkCount: { type: integer }
         pageCount: { type: integer, nullable: true }
+        lineCount: { type: integer, nullable: true, description: 代码文件总行数；上传文档为 null }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         processedAt: { type: string, format: date-time, nullable: true }
@@ -581,6 +650,8 @@ components:
         documentName: { type: string }
         page: { type: integer, nullable: true }
         headingPath: { type: string, nullable: true }
+        startLine: { type: integer, nullable: true }
+        endLine: { type: integer, nullable: true }
         snippet: { type: string }
         score: { type: number, format: float }
 
@@ -631,7 +702,7 @@ components:
 
     RetrievalResult:
       type: object
-      required: [chunkId, documentId, documentName, content, denseRank, sparseRank, rrfScore]
+      required: [chunkId, documentId, documentName, content, denseRank, sparseRank, rrfScore, sourceType, startLine, endLine, language, symbolName, symbolKind]
       properties:
         chunkId: { type: string, format: uuid }
         documentId: { type: string, format: uuid }
@@ -642,3 +713,9 @@ components:
         denseRank: { type: integer, nullable: true }
         sparseRank: { type: integer, nullable: true }
         rrfScore: { type: number, format: float }
+        sourceType: { type: string, enum: [upload, github] }
+        startLine: { type: integer, nullable: true }
+        endLine: { type: integer, nullable: true }
+        language: { type: string, nullable: true }
+        symbolName: { type: string, nullable: true }
+        symbolKind: { type: string, nullable: true }

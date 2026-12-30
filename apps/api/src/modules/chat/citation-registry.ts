@@ -9,6 +9,8 @@ export interface CitationSnapshot {
   documentName: string;
   page: number | null;
   headingPath: string | null;
+  startLine: number | null;
+  endLine: number | null;
   snippet: string;
   score: number;
 }
@@ -32,6 +34,8 @@ export class CitationRegistry {
       documentName: result.documentName,
       page: result.page,
       headingPath: result.headingPath,
+      startLine: result.startLine,
+      endLine: result.endLine,
       snippet: result.content.slice(0, SNIPPET_MAX_LENGTH),
       score: result.rrfScore,
     };

@@ -1,0 +1,17 @@
+{
+  "generatedAt": "2026-12-30T17:01:57.974Z",
+  "topK": 6,
+  "counts": {
+    "answerable": 17,
+    "unanswerable": 3
+  },
+  "metrics": {
+    "hitRate": 1,
+    "mrr": 0.9705882352941176,
+    "citationAccuracy": 1,
+    "refusalRate": 1,
+    "crossFilePassRate": 1,
+    "crossFilePassed": 4,
+    "crossFileTotal": 4
+  }
+}

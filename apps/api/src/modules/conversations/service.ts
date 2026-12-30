@@ -76,6 +76,8 @@ export async function getConversationDetail(
       documentName: row.documentName,
       page: row.page,
       headingPath: row.headingPath,
+      startLine: row.startLine,
+      endLine: row.endLine,
       snippet: row.snippet,
       score: row.score,
     });

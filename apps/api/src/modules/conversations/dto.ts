@@ -7,6 +7,8 @@ export const citationDtoSchema = z.object({
   documentName: z.string(),
   page: z.number().int().nullable(),
   headingPath: z.string().nullable(),
+  startLine: z.number().int().nullable(),
+  endLine: z.number().int().nullable(),
   snippet: z.string(),
   score: z.number(),
 });

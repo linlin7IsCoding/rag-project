@@ -17,9 +17,47 @@ export interface RetrievalToolDeps {
   registry: CitationRegistry;
 }
 
-export function formatLocation(result: Pick<RetrievalResult, 'page' | 'headingPath'>): string {
+export function formatLocation(
+  result: Pick<
+    RetrievalResult,
+    'page' | 'headingPath' | 'startLine' | 'endLine' | 'symbolKind' | 'symbolName'
+  >,
+): string {
+  return formatLocator(result);
+}
+
+export function formatCodeLocation(result: Pick<
+  RetrievalResult,
+  'documentName' | 'page' | 'headingPath' | 'startLine' | 'endLine' | 'symbolKind' | 'symbolName'
+>): string {
+  if (result.startLine !== null) {
+    const range =
+      result.endLine !== null && result.endLine !== result.startLine
+        ? `${result.startLine}-${result.endLine}`
+        : `${result.startLine}`;
+    const symbol = result.symbolName
+      ? ` · ${result.symbolKind ?? 'symbol'} ${result.symbolName}`
+      : '';
+    return `${result.documentName}:${range}${symbol}`;
+  }
+  return `《${result.documentName}》${formatLocator(result)}`;
+}
+
+function formatLocator(
+  result: Pick<
+    RetrievalResult,
+    'page' | 'headingPath' | 'startLine' | 'endLine' | 'symbolKind' | 'symbolName'
+  >,
+): string {
   const parts: string[] = [];
   if (result.page !== null) parts.push(`第 ${result.page} 页`);
+  if (result.startLine !== null) {
+    const range =
+      result.endLine !== null && result.endLine !== result.startLine
+        ? `${result.startLine}-${result.endLine}`
+        : `${result.startLine}`;
+    parts.push(`第 ${range} 行`);
+  }
   if (result.headingPath) parts.push(result.headingPath);
   return parts.join(' / ');
 }
@@ -32,10 +70,15 @@ export function formatSearchResults(
 
   const entries = results.map((result) => {
     const citation = registry.register(result);
-    const location = formatLocation(result);
-    const source = location
-      ? `《${result.documentName}》${location}`
-      : `《${result.documentName}》`;
+    const source =
+      result.sourceType === 'github'
+        ? formatCodeLocation(result)
+        : (() => {
+            const location = formatLocation(result);
+            return location
+              ? `《${result.documentName}》${location}`
+              : `《${result.documentName}》`;
+          })();
     return `[${citation.rank}] 来源：${source}\n${result.content}`;
   });
   return `共命中 ${results.length} 条相关内容：\n\n${entries.join('\n\n')}`;
@@ -58,7 +101,7 @@ export function createRetrievalTool(deps: RetrievalToolDeps) {
     {
       name: RETRIEVAL_TOOL_NAME,
       description:
-        '在所选知识库中检索与问题相关的文档片段。返回按相关度排序的编号片段（[1]、[2]…），回答时必须依据这些片段并用相同编号标注引用。',
+        '在所选知识库（文档与代码）中检索与问题相关的片段。返回按相关度排序的编号片段（[1]、[2]…），代码片段带“路径:起止行 · 类型 符号名”来源；回答时必须依据这些片段并用相同编号标注引用。',
       schema: z.object({
         query: z
           .string()

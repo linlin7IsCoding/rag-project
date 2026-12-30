@@ -1,10 +1,15 @@
 import { env } from './config/env.js';
 import { createDb } from './db/client.js';
+import { createGitHubClient } from './modules/code/github-client.js';
+import { processCodeSyncJob } from './modules/code/sync-service.js';
 import { createEmbeddingProvider } from './modules/ingestion/embedder.js';
 import {
+  CODE_SYNC_QUEUE,
   DOCUMENT_INGEST_QUEUE,
+  codeSyncQueueOptions,
   ingestQueueOptions,
   startPgBoss,
+  type CodeSyncJobData,
   type JobsLogger,
 } from './modules/ingestion/queue.js';
 import { processIngestJob, sweepStuckDocuments } from './modules/ingestion/service.js';
@@ -19,6 +24,21 @@ async function main(): Promise<void> {
   const boss = await startPgBoss(env.DATABASE_URL, logger);
   const embedder = createEmbeddingProvider(env);
   const retryLimit = ingestQueueOptions().retryLimit;
+  const codeRetryLimit = codeSyncQueueOptions().retryLimit;
+  const github = createGitHubClient({
+    token: env.GITHUB_TOKEN,
+    apiBaseUrl: env.GITHUB_API_BASE_URL,
+    tarballBaseUrl: env.GITHUB_TARBALL_BASE_URL,
+    maxTarballBytes: env.CODE_MAX_TARBALL_BYTES,
+    maxFileBytes: env.CODE_MAX_FILE_BYTES,
+    maxFiles: env.CODE_MAX_FILES,
+    maxTotalBytes: env.CODE_MAX_TOTAL_BYTES,
+  });
+  const chunkOptions = {
+    targetTokens: env.CHUNK_TARGET_TOKENS,
+    maxTokens: env.CHUNK_MAX_TOKENS,
+    overlapTokens: env.CHUNK_OVERLAP_TOKENS,
+  };
 
   await boss.work<{ documentId: string }>(
     DOCUMENT_INGEST_QUEUE,
@@ -33,6 +53,19 @@ async function main(): Promise<void> {
     },
   );
 
+  await boss.work<CodeSyncJobData>(
+    CODE_SYNC_QUEUE,
+    { batchSize: 1 },
+    async (jobs) => {
+      for (const job of jobs) {
+        await processCodeSyncJob(
+          { db, github, embedder, logger, retryLimit: codeRetryLimit, chunkOptions },
+          { repositoryId: job.data.repositoryId, retryCount: job.retryCount },
+        );
+      }
+    },
+  );
+
   const sweepTimer = setInterval(() => {
     sweepStuckDocuments(db)
       .then((count) => {
@@ -41,7 +74,10 @@ async function main(): Promise<void> {
       .catch((err: unknown) => logger.error({ err }, 'stuck document sweep failed'));
   }, 5 * 60 * 1000);
 
-  logger.info({ queue: DOCUMENT_INGEST_QUEUE }, 'ingestion worker started');
+  logger.info(
+    { queues: [DOCUMENT_INGEST_QUEUE, CODE_SYNC_QUEUE] },
+    'ingestion worker started',
+  );
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ signal }, 'worker shutting down');

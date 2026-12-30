@@ -19,6 +19,12 @@ const retrievalResultSchema = z.object({
   denseRank: z.number().int().nullable(),
   sparseRank: z.number().int().nullable(),
   rrfScore: z.number(),
+  sourceType: z.enum(['upload', 'github']),
+  startLine: z.number().int().nullable(),
+  endLine: z.number().int().nullable(),
+  language: z.string().nullable(),
+  symbolName: z.string().nullable(),
+  symbolKind: z.string().nullable(),
 });
 
 const retrievalRoutes: FastifyPluginAsyncZod = async (app) => {

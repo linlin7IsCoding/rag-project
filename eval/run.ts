@@ -9,6 +9,8 @@ interface ExpectedSource {
   headingPath?: string | null;
 }
 
+type GoldenMode = 'document' | 'code';
+
 interface GoldenItem {
   id: string;
   kb: string;
@@ -16,6 +18,19 @@ interface GoldenItem {
   answerable: boolean;
   answer_keywords: string[];
   expected_sources: ExpectedSource[];
+  expected_files: string[];
+  expected_symbols: string[];
+  cross_file: boolean;
+}
+
+interface GoldenFile {
+  mode: GoldenMode;
+  items: GoldenItem[];
+}
+
+interface DocumentListItem {
+  filename: string;
+  lineCount: number | null;
 }
 
 interface RetrievalResult {
@@ -24,6 +39,8 @@ interface RetrievalResult {
   documentName: string;
   page: number | null;
   headingPath: string | null;
+  startLine: number | null;
+  endLine: number | null;
   content: string;
   denseRank: number | null;
   sparseRank: number | null;
@@ -35,6 +52,8 @@ interface Citation {
   documentName: string;
   page: number | null;
   headingPath: string | null;
+  startLine: number | null;
+  endLine: number | null;
   snippet: string;
   score: number;
 }
@@ -56,6 +75,7 @@ interface ItemResult {
   topSources: string[];
   citationMatched?: boolean;
   refused?: boolean;
+  crossFilePassed?: boolean;
   answer?: string;
   citationCount?: number;
   errorText?: string | null;
@@ -66,6 +86,9 @@ interface Metrics {
   mrr: number;
   citationAccuracy: number | null;
   refusalRate: number | null;
+  crossFilePassRate?: number | null;
+  crossFilePassed?: number;
+  crossFileTotal?: number;
 }
 
 interface BaselineFile {
@@ -95,6 +118,14 @@ const SC_REFUSAL_RATE_MIN = 0.8;
 const MIN_ANSWERABLE = 30;
 const MIN_UNANSWERABLE = 5;
 
+const CODE_HIT_RATE_MIN = 0.85;
+const CODE_CITATION_ACCURACY_MIN = 0.85;
+const CODE_REFUSAL_RATE_MIN = 0.8;
+const CODE_MIN_TOTAL = 15;
+const CODE_MIN_UNANSWERABLE = 2;
+const CODE_MIN_CROSS_FILE = 3;
+const CODE_MIN_CROSS_PASS = 2;
+
 const NOT_FOUND_PATTERN =
   /未(?:在所选知识库中)?找到|没有找到|未能找到|无法回答|无法确定|未提及|没有提及|无法从|资料不足|不包含相关|没有相关/;
 
@@ -118,7 +149,13 @@ function usage(): string {
   1. 用管理员账号登录，按黄金集里的 kb 名称找到对应知识库；
   2. 对每题调用 POST /api/retrieval/search 计算 hit rate@K 与 MRR；
   3. 对每题调用 POST /api/chat 流式问答（结束后删除临时会话），计算引用准确率与无答案拒答率；
-  4. 输出报告并与 eval/baseline.json 对比；SC-003/SC-004 不达标时以非零码退出。`;
+  4. 输出报告并与基线文件对比；SC-003/SC-004（代码黄金集为 SC-C03）不达标时以非零码退出。
+
+代码知识库评测（黄金集字段为 expected_files / cross_file）：
+  pnpm eval -- --golden eval/code-golden.jsonl --baseline eval/code-baseline.json --update-baseline
+  - 文件命中率@K：检索 topK 结果包含预期文件；MRR：首个预期文件排名；
+  - 引用准确率：回答实际引用包含预期文件且行号落在文件真实行数内；
+  - 跨文件题通过：预期文件被检索或引用命中，且回答包含全部 answer_keywords。`;
 }
 
 async function loadDotEnv(): Promise<void> {
@@ -233,7 +270,7 @@ function parseArgs(argv: string[]): CliOptions {
   return options;
 }
 
-async function loadGolden(filePath: string): Promise<GoldenItem[]> {
+async function loadGolden(filePath: string): Promise<GoldenFile> {
   let content: string;
   try {
     content = await readFile(filePath, 'utf8');
@@ -245,8 +282,10 @@ async function loadGolden(filePath: string): Promise<GoldenItem[]> {
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
+  let documentCount = 0;
+  let codeCount = 0;
   const seenIds = new Set<string>();
-  return lines.map((line, index) => {
+  const items = lines.map((line, index) => {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
@@ -256,7 +295,7 @@ async function loadGolden(filePath: string): Promise<GoldenItem[]> {
         { cause: error },
       );
     }
-    const item = parsed as Partial<GoldenItem>;
+    const item = parsed as Partial<GoldenItem> & Record<string, unknown>;
     if (typeof item.id !== 'string' || !item.id) {
       throw new Error(`黄金集第 ${index + 1} 行缺少 id`);
     }
@@ -273,6 +312,46 @@ async function loadGolden(filePath: string): Promise<GoldenItem[]> {
     if (typeof item.answerable !== 'boolean') {
       throw new Error(`题目 ${item.id} 缺少 answerable 布尔字段`);
     }
+    if (item.cross_file !== undefined && typeof item.cross_file !== 'boolean') {
+      throw new Error(`题目 ${item.id} 的 cross_file 必须是布尔值`);
+    }
+
+    const isCodeItem = 'expected_files' in item;
+    if (isCodeItem) {
+      codeCount += 1;
+      const expectedFiles = item.expected_files;
+      if (
+        !Array.isArray(expectedFiles) ||
+        expectedFiles.some((file) => typeof file !== 'string' || !file)
+      ) {
+        throw new Error(`题目 ${item.id} 的 expected_files 必须是非空字符串数组`);
+      }
+      if (item.answerable && expectedFiles.length === 0) {
+        throw new Error(`有答案题目 ${item.id} 缺少 expected_files`);
+      }
+      if (
+        item.expected_symbols !== undefined &&
+        (!Array.isArray(item.expected_symbols) ||
+          item.expected_symbols.some((symbol) => typeof symbol !== 'string'))
+      ) {
+        throw new Error(`题目 ${item.id} 的 expected_symbols 必须是字符串数组`);
+      }
+      return {
+        id: item.id,
+        kb: item.kb,
+        question: item.question,
+        answerable: item.answerable,
+        answer_keywords: Array.isArray(item.answer_keywords) ? item.answer_keywords : [],
+        expected_sources: [],
+        expected_files: expectedFiles as string[],
+        expected_symbols: Array.isArray(item.expected_symbols)
+          ? (item.expected_symbols as string[])
+          : [],
+        cross_file: item.cross_file === true,
+      };
+    }
+
+    documentCount += 1;
     const expectedSources = Array.isArray(item.expected_sources) ? item.expected_sources : [];
     if (item.answerable && expectedSources.length === 0) {
       throw new Error(`有答案题目 ${item.id} 缺少 expected_sources`);
@@ -289,8 +368,16 @@ async function loadGolden(filePath: string): Promise<GoldenItem[]> {
       answerable: item.answerable,
       answer_keywords: Array.isArray(item.answer_keywords) ? item.answer_keywords : [],
       expected_sources: expectedSources,
+      expected_files: [],
+      expected_symbols: [],
+      cross_file: false,
     };
   });
+
+  if (documentCount > 0 && codeCount > 0) {
+    throw new Error('同一黄金集不能混用文档题（expected_sources）与代码题（expected_files）');
+  }
+  return { mode: codeCount > 0 ? 'code' : 'document', items };
 }
 
 function matchesSource(
@@ -318,6 +405,21 @@ function matchesAnySource(
   return expectedSources.some((expected) => matchesSource(candidate, expected));
 }
 
+function isCitationLineValid(
+  citation: Pick<Citation, 'startLine' | 'endLine'>,
+  lineCount: number | null | undefined,
+): boolean {
+  if (typeof citation.startLine !== 'number' || citation.startLine < 1) return false;
+  if (typeof citation.endLine !== 'number' || citation.endLine < citation.startLine) return false;
+  if (typeof lineCount === 'number' && citation.endLine > lineCount) return false;
+  return true;
+}
+
+function missingKeywords(answer: string, keywords: string[]): string[] {
+  const normalized = answer.toLowerCase();
+  return keywords.filter((keyword) => !normalized.includes(keyword.toLowerCase()));
+}
+
 function looksLikeExplicitNotFound(text: string): boolean {
   return NOT_FOUND_PATTERN.test(text.replace(/\s+/g, ' '));
 }
@@ -326,9 +428,18 @@ function formatSource(candidate: {
   documentName: string;
   page: number | null;
   headingPath: string | null;
+  startLine?: number | null;
+  endLine?: number | null;
 }): string {
   const parts = [candidate.documentName];
   if (candidate.page !== null) parts.push(`p${candidate.page}`);
+  if (typeof candidate.startLine === 'number') {
+    parts.push(
+      typeof candidate.endLine === 'number' && candidate.endLine !== candidate.startLine
+        ? `L${candidate.startLine}-${candidate.endLine}`
+        : `L${candidate.startLine}`,
+    );
+  }
   if (candidate.headingPath) parts.push(candidate.headingPath);
   return parts.join('#');
 }
@@ -369,6 +480,16 @@ async function listKnowledgeBases(
     `${baseUrl}/api/knowledge-bases`,
     { headers: { authorization: `Bearer ${token}` } },
   );
+}
+
+async function listDocuments(
+  baseUrl: string,
+  token: string,
+  kbId: string,
+): Promise<DocumentListItem[]> {
+  return requestJson(`${baseUrl}/api/knowledge-bases/${kbId}/documents`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
 }
 
 async function searchQuestion(
@@ -487,6 +608,7 @@ function formatDeltaValue(current: number, baseline: number | undefined): string
 
 function printReport(input: {
   options: CliOptions;
+  mode: GoldenMode;
   items: GoldenItem[];
   results: ItemResult[];
   metrics: Metrics;
@@ -496,13 +618,29 @@ function printReport(input: {
   writtenBaseline: boolean;
   limited: boolean;
 }): number {
-  const { options, results, metrics, counts, baseline, baselineLoaded, writtenBaseline, limited } =
-    input;
+  const {
+    options,
+    mode,
+    results,
+    metrics,
+    counts,
+    baseline,
+    baselineLoaded,
+    writtenBaseline,
+    limited,
+  } = input;
+  const isCode = mode === 'code';
+  const hitMin = isCode ? CODE_HIT_RATE_MIN : SC_HIT_RATE_MIN;
+  const citationMin = isCode ? CODE_CITATION_ACCURACY_MIN : SC_CITATION_ACCURACY_MIN;
+  const refusalMin = isCode ? CODE_REFUSAL_RATE_MIN : SC_REFUSAL_RATE_MIN;
+  const scTag = isCode ? 'SC-C03' : 'SC-003';
+  const crossTotal = results.filter((result) => result.item.answerable && result.item.cross_file).length;
+  const hitLabel = isCode ? '文件命中率' : '检索 hit rate';
   const lines: string[] = [];
   lines.push('');
   lines.push('================ 黄金集评测报告 ================');
   lines.push(
-    `样本：共 ${input.items.length} 题（有答案 ${counts.answerable}，无答案 ${counts.unanswerable}）  topK=${options.topK}  模式=${options.chat ? '检索+问答' : '仅检索（--no-chat）'}${limited ? '  抽样模式' : ''}`,
+    `样本：共 ${input.items.length} 题（有答案 ${counts.answerable}，无答案 ${counts.unanswerable}${isCode ? `，跨文件 ${crossTotal}` : ''}）  topK=${options.topK}  模式=${options.chat ? '检索+问答' : '仅检索（--no-chat）'}${limited ? '  抽样模式' : ''}`,
   );
   if (options.chat) {
     lines.push(
@@ -511,11 +649,11 @@ function printReport(input: {
   }
   lines.push('');
   if (counts.answerable === 0) {
-    lines.push('检索 hit rate@K: —（本次样本不含可回答题目）');
+    lines.push(`${hitLabel}@${options.topK}: —（本次样本不含可回答题目）`);
     lines.push('检索 MRR: —');
   } else {
     lines.push(
-      `检索 hit rate@${options.topK}: ${percent(metrics.hitRate)}（${Math.round(metrics.hitRate * counts.answerable)}/${counts.answerable}）  [SC-003 目标 ≥ 90%] ${metrics.hitRate >= SC_HIT_RATE_MIN ? 'PASS' : 'FAIL'}`,
+      `${hitLabel}@${options.topK}: ${percent(metrics.hitRate)}（${Math.round(metrics.hitRate * counts.answerable)}/${counts.answerable}）  [${scTag} 目标 ≥ ${Math.round(hitMin * 100)}%] ${metrics.hitRate >= hitMin ? 'PASS' : 'FAIL'}`,
     );
     lines.push(`检索 MRR: ${metrics.mrr.toFixed(3)}`);
   }
@@ -523,18 +661,28 @@ function printReport(input: {
     lines.push(
       counts.answerable === 0
         ? '引用准确率: —（本次样本不含可回答题目）'
-        : `引用准确率: ${percent(metrics.citationAccuracy)}  [SC-003 目标 ≥ 90%] ${(metrics.citationAccuracy ?? 0) >= SC_CITATION_ACCURACY_MIN ? 'PASS' : 'FAIL'}`,
+        : `引用准确率: ${percent(metrics.citationAccuracy)}  [${scTag} 目标 ≥ ${Math.round(citationMin * 100)}%] ${(metrics.citationAccuracy ?? 0) >= citationMin ? 'PASS' : 'FAIL'}`,
     );
     if (counts.unanswerable === 0) {
       lines.push('无答案拒答率: —（本次样本不含无答案题目）');
     } else {
       lines.push(
-        `无答案拒答率: ${percent(metrics.refusalRate)}（${counts.unanswerable} 题）  [SC-004 目标 ≥ 80%] ${(metrics.refusalRate ?? 0) >= SC_REFUSAL_RATE_MIN ? 'PASS' : 'FAIL'}`,
+        `无答案拒答率: ${percent(metrics.refusalRate)}（${counts.unanswerable} 题）  [${isCode ? 'SC-C03' : 'SC-004'} 目标 ≥ ${Math.round(refusalMin * 100)}%] ${(metrics.refusalRate ?? 0) >= refusalMin ? 'PASS' : 'FAIL'}`,
       );
+    }
+    if (isCode) {
+      if (crossTotal === 0) {
+        lines.push('跨文件题: —（本次样本不含跨文件题）');
+      } else {
+        lines.push(
+          `跨文件题: ${metrics.crossFilePassed ?? 0}/${crossTotal} 通过（${percent(metrics.crossFilePassRate ?? null)}）  [SC-C03 目标 ≥ ${CODE_MIN_CROSS_PASS} 题经工具链答对] ${(metrics.crossFilePassed ?? 0) >= CODE_MIN_CROSS_PASS ? 'PASS' : 'FAIL'}`,
+        );
+      }
     }
   } else {
     lines.push('引用准确率: 已跳过（--no-chat）');
     lines.push('无答案拒答率: 已跳过（--no-chat）');
+    if (isCode) lines.push('跨文件题: 已跳过（--no-chat）');
   }
 
   lines.push('');
@@ -545,7 +693,7 @@ function printReport(input: {
       `基线对比（${path.relative(process.cwd(), options.baselinePath)}，生成于 ${baseline.generatedAt}）：`,
     );
     lines.push(
-      `  hit rate@${baseline.topK}: ${percent(baseline.metrics.hitRate)} → ${percent(metrics.hitRate)}（${formatDelta(metrics.hitRate, baseline.metrics.hitRate)}）`,
+      `  ${hitLabel}@${baseline.topK}: ${percent(baseline.metrics.hitRate)} → ${percent(metrics.hitRate)}（${formatDelta(metrics.hitRate, baseline.metrics.hitRate)}）`,
     );
     lines.push(
       `  MRR: ${baseline.metrics.mrr.toFixed(3)} → ${metrics.mrr.toFixed(3)}（${formatDeltaValue(metrics.mrr, baseline.metrics.mrr)}）`,
@@ -554,11 +702,14 @@ function printReport(input: {
       lines.push(
         `  引用准确率: ${percent(baseline.metrics.citationAccuracy)} → ${percent(metrics.citationAccuracy)}（${formatDelta(metrics.citationAccuracy, baseline.metrics.citationAccuracy)}）`,
       );
-    }
-    if (options.chat) {
       lines.push(
         `  无答案拒答率: ${percent(baseline.metrics.refusalRate)} → ${percent(metrics.refusalRate)}（${formatDelta(metrics.refusalRate, baseline.metrics.refusalRate)}）`,
       );
+      if (isCode) {
+        lines.push(
+          `  跨文件题通过率: ${percent(baseline.metrics.crossFilePassRate ?? null)} → ${percent(metrics.crossFilePassRate ?? null)}（${formatDelta(metrics.crossFilePassRate ?? null, baseline.metrics.crossFilePassRate ?? null)}）`,
+        );
+      }
     }
   } else if (!limited && !options.updateBaseline) {
     lines.push(
@@ -566,18 +717,23 @@ function printReport(input: {
     );
   }
 
-  const retrievalMisses = results.filter((result) => result.item.answerable && result.matchedRank === null);
+  const retrievalMisses = results.filter(
+    (result) => result.item.answerable && result.matchedRank === null,
+  );
   if (retrievalMisses.length > 0) {
     lines.push('');
     lines.push(`检索未命中（${retrievalMisses.length} 题，展示最多 8 题）：`);
     for (const miss of retrievalMisses.slice(0, 8)) {
-      const expected = miss.item.expected_sources
-        .map((source) =>
-          source.page !== undefined && source.page !== null
-            ? `${source.document}#p${source.page}`
-            : source.document,
-        )
-        .join(', ');
+      const expected =
+        miss.item.expected_files.length > 0
+          ? miss.item.expected_files.join(', ')
+          : miss.item.expected_sources
+              .map((source) =>
+                source.page !== undefined && source.page !== null
+                  ? `${source.document}#p${source.page}`
+                  : source.document,
+              )
+              .join(', ');
       lines.push(
         `  - ${miss.item.id} ${miss.item.question} | 期望 ${expected} | top: ${miss.topSources.join(', ') || '无结果'}`,
       );
@@ -598,6 +754,24 @@ function printReport(input: {
       }
     }
 
+    if (isCode) {
+      const crossMisses = results.filter(
+        (result) => result.item.answerable && result.item.cross_file && result.crossFilePassed !== true,
+      );
+      if (crossMisses.length > 0) {
+        lines.push('');
+        lines.push(`跨文件题未通过（${crossMisses.length} 题，展示最多 8 题）：`);
+        for (const miss of crossMisses.slice(0, 8)) {
+          const missing = missingKeywords(miss.answer ?? '', miss.item.answer_keywords);
+          const sourceHit = miss.matchedRank !== null || miss.citationMatched === true;
+          const snippet = (miss.answer ?? '').replace(/\s+/g, ' ').slice(0, 120);
+          lines.push(
+            `  - ${miss.item.id} ${miss.item.question} | 检索 ${miss.matchedRank !== null ? `#${miss.matchedRank}` : '✗'} | 引用 ${miss.citationMatched ? '✓' : '✗'} | 来源命中 ${sourceHit ? '✓' : '✗'} | 缺失关键词 ${missing.join(', ') || '无'} | 回答：${snippet || '（空）'}`,
+          );
+        }
+      }
+    }
+
     const refusalMisses = results.filter(
       (result) => !result.item.answerable && result.refused === false,
     );
@@ -615,21 +789,52 @@ function printReport(input: {
 
   const problems: string[] = [];
   if (!limited) {
-    if (counts.answerable < MIN_ANSWERABLE) {
-      problems.push(`有答案题目不足 ${MIN_ANSWERABLE} 题（当前 ${counts.answerable}）`);
-    }
-    if (metrics.hitRate < SC_HIT_RATE_MIN) {
-      problems.push(`hit rate@${options.topK} 低于 90%`);
-    }
-    if (options.chat) {
-      if (counts.unanswerable < MIN_UNANSWERABLE) {
-        problems.push(`无答案题目不足 ${MIN_UNANSWERABLE} 题（当前 ${counts.unanswerable}）`);
+    if (isCode) {
+      if (input.items.length < CODE_MIN_TOTAL) {
+        problems.push(`黄金集题目不足 ${CODE_MIN_TOTAL} 题（当前 ${input.items.length}）`);
       }
-      if ((metrics.citationAccuracy ?? 0) < SC_CITATION_ACCURACY_MIN) {
-        problems.push('引用准确率低于 90%');
+      if (counts.unanswerable < CODE_MIN_UNANSWERABLE) {
+        problems.push(`无答案题目不足 ${CODE_MIN_UNANSWERABLE} 题（当前 ${counts.unanswerable}）`);
       }
-      if ((metrics.refusalRate ?? 0) < SC_REFUSAL_RATE_MIN) {
-        problems.push('无答案拒答率低于 80%');
+      if (crossTotal < CODE_MIN_CROSS_FILE) {
+        problems.push(`跨文件题不足 ${CODE_MIN_CROSS_FILE} 题（当前 ${crossTotal}）`);
+      }
+      if (metrics.hitRate < hitMin) {
+        problems.push(`${hitLabel}@${options.topK} 低于 ${Math.round(hitMin * 100)}%`);
+      }
+      if (options.chat) {
+        if ((metrics.citationAccuracy ?? 0) < citationMin) {
+          problems.push(`引用准确率低于 ${Math.round(citationMin * 100)}%`);
+        }
+        if ((metrics.refusalRate ?? 0) < refusalMin) {
+          problems.push(`无答案拒答率低于 ${Math.round(refusalMin * 100)}%`);
+        }
+        if (
+          crossTotal >= CODE_MIN_CROSS_FILE &&
+          (metrics.crossFilePassed ?? 0) < CODE_MIN_CROSS_PASS
+        ) {
+          problems.push(
+            `跨文件题通过数低于 ${CODE_MIN_CROSS_PASS} 题（当前 ${metrics.crossFilePassed ?? 0}/${crossTotal}）`,
+          );
+        }
+      }
+    } else {
+      if (counts.answerable < MIN_ANSWERABLE) {
+        problems.push(`有答案题目不足 ${MIN_ANSWERABLE} 题（当前 ${counts.answerable}）`);
+      }
+      if (metrics.hitRate < SC_HIT_RATE_MIN) {
+        problems.push(`hit rate@${options.topK} 低于 90%`);
+      }
+      if (options.chat) {
+        if (counts.unanswerable < MIN_UNANSWERABLE) {
+          problems.push(`无答案题目不足 ${MIN_UNANSWERABLE} 题（当前 ${counts.unanswerable}）`);
+        }
+        if ((metrics.citationAccuracy ?? 0) < SC_CITATION_ACCURACY_MIN) {
+          problems.push('引用准确率低于 90%');
+        }
+        if ((metrics.refusalRate ?? 0) < SC_REFUSAL_RATE_MIN) {
+          problems.push('无答案拒答率低于 80%');
+        }
       }
     }
   }
@@ -638,11 +843,19 @@ function printReport(input: {
   if (limited) {
     lines.push('抽样模式不判定通过阈值、不写入基线。');
   } else if (problems.length === 0) {
-    lines.push(
-      options.chat
-        ? '结论：PASS（SC-003 / SC-004 达标）'
-        : '结论：PASS（仅检索指标达标；问答指标已跳过 --no-chat）',
-    );
+    if (isCode) {
+      lines.push(
+        options.chat
+          ? '结论：PASS（SC-C03 达标）'
+          : '结论：PASS（仅检索指标达标；问答与跨文件指标已跳过 --no-chat）',
+      );
+    } else {
+      lines.push(
+        options.chat
+          ? '结论：PASS（SC-003 / SC-004 达标）'
+          : '结论：PASS（仅检索指标达标；问答指标已跳过 --no-chat）',
+      );
+    }
   } else {
     lines.push(`结论：FAIL — ${problems.join('；')}`);
   }
@@ -662,7 +875,9 @@ async function main(): Promise<void> {
     throw new Error('缺少管理员账号：请设置 ADMIN_EMAIL / ADMIN_PASSWORD，或传入 --email / --password');
   }
 
-  const allItems = await loadGolden(options.goldenPath);
+  const golden = await loadGolden(options.goldenPath);
+  const mode = golden.mode;
+  const allItems = golden.items;
   let selectedItems = allItems;
   if (options.only) {
     const known = new Set(allItems.map((item) => item.id));
@@ -692,6 +907,34 @@ async function main(): Promise<void> {
     );
   }
 
+  const lineCounts = new Map<string, Map<string, number | null>>();
+  if (mode === 'code') {
+    for (const name of neededKbs) {
+      const kbId = kbByName.get(name)!;
+      const docs = await listDocuments(options.baseUrl, token, kbId);
+      lineCounts.set(
+        kbId,
+        new Map(
+          docs.map((doc) => [
+            doc.filename,
+            typeof doc.lineCount === 'number' ? doc.lineCount : null,
+          ]),
+        ),
+      );
+    }
+  }
+
+  if (mode === 'code') {
+    for (const item of items) {
+      const fileCounts = lineCounts.get(kbByName.get(item.kb)!);
+      for (const file of item.expected_files) {
+        if (fileCounts && !fileCounts.has(file)) {
+          console.warn(`警告：题目 ${item.id} 的预期文件不在知识库同步结果中：${file}`);
+        }
+      }
+    }
+  }
+
   const results: ItemResult[] = [];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]!;
@@ -701,7 +944,10 @@ async function main(): Promise<void> {
     const hits = await searchQuestion(options.baseUrl, token, item.question, [kbId], options.topK);
     let matchedRank: number | null = null;
     if (item.answerable) {
-      const matchIndex = hits.findIndex((hit) => matchesAnySource(hit, item.expected_sources));
+      const matchIndex =
+        mode === 'code'
+          ? hits.findIndex((hit) => item.expected_files.includes(hit.documentName))
+          : hits.findIndex((hit) => matchesAnySource(hit, item.expected_sources));
       matchedRank = matchIndex >= 0 ? matchIndex + 1 : null;
     }
     const topSources = hits.slice(0, 3).map(formatSource);
@@ -716,12 +962,30 @@ async function main(): Promise<void> {
         result.citationCount = outcome.citations.length;
         result.errorText = outcome.errorText;
         if (item.answerable) {
-          result.citationMatched = outcome.citations.some((citation) =>
-            matchesAnySource(citation, item.expected_sources),
-          );
+          if (mode === 'code') {
+            const fileCounts = lineCounts.get(kbId);
+            result.citationMatched = outcome.citations.some(
+              (citation) =>
+                item.expected_files.includes(citation.documentName) &&
+                isCitationLineValid(citation, fileCounts?.get(citation.documentName)),
+            );
+            if (item.cross_file) {
+              const sourceHit = matchedRank !== null || result.citationMatched === true;
+              const keywordsMatched =
+                missingKeywords(outcome.text ?? '', item.answer_keywords).length === 0;
+              result.crossFilePassed = sourceHit && keywordsMatched;
+            }
+          } else {
+            result.citationMatched = outcome.citations.some((citation) =>
+              matchesAnySource(citation, item.expected_sources),
+            );
+          }
           chatNote = result.citationMatched
             ? `引用✓(${outcome.citations.length})`
             : `引用✗(${outcome.citations.length})`;
+          if (item.cross_file) {
+            chatNote += result.crossFilePassed ? ' 跨文件✓' : ' 跨文件✗';
+          }
         } else {
           result.refused =
             looksLikeExplicitNotFound(outcome.text) &&
@@ -768,7 +1032,24 @@ async function main(): Promise<void> {
       ? unanswerable.filter((result) => result.refused).length / unanswerable.length
       : null;
 
-  const metrics: Metrics = { hitRate, mrr, citationAccuracy, refusalRate };
+  const crossResults = answerable.filter((result) => result.item.cross_file);
+  const crossFileTotal = crossResults.length;
+  const crossFilePassed = crossResults.filter((result) => result.crossFilePassed === true).length;
+  const crossFilePassRate =
+    options.chat && crossFileTotal > 0 ? crossFilePassed / crossFileTotal : null;
+
+  const metrics: Metrics =
+    mode === 'code'
+      ? {
+          hitRate,
+          mrr,
+          citationAccuracy,
+          refusalRate,
+          crossFilePassRate,
+          crossFilePassed,
+          crossFileTotal,
+        }
+      : { hitRate, mrr, citationAccuracy, refusalRate };
   const counts = { answerable: answerable.length, unanswerable: unanswerable.length };
   const baselineFile: BaselineFile = {
     generatedAt: new Date().toISOString(),
@@ -796,6 +1077,7 @@ async function main(): Promise<void> {
 
   const exitCode = printReport({
     options,
+    mode,
     items,
     results,
     metrics,

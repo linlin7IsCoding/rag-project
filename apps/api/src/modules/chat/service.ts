@@ -3,19 +3,23 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { toBaseMessages, toUIMessageStream } from '@ai-sdk/langchain';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { StructuredToolInterface } from '@langchain/core/tools';
 import { createAgent } from 'langchain';
 import type { Database } from '../../db/client.js';
 import { citations, conversations, documents, messages } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import type { EmbeddingProvider } from '../ingestion/embedder.js';
 import { CitationRegistry } from './citation-registry.js';
-import { NOT_FOUND_MESSAGE, SYSTEM_PROMPT } from './prompt.js';
+import { CODE_AGENT_PROMPT, NOT_FOUND_MESSAGE, SYSTEM_PROMPT } from './prompt.js';
+import { createCodeTools } from './code-tools.js';
 import { createRetrievalTool } from './retrieval-tool.js';
 
 export interface ChatConfig {
   topK: number;
   historyWindow: number;
   maxSearchCalls: number;
+  maxCodeReads: number;
+  codeReadMaxLines: number;
   recursionLimit: number;
   modelName: string;
 }
@@ -69,6 +73,9 @@ function friendlyError(error: Error | null): string {
   const message = error?.message ?? '';
   if (error?.name === 'EmbeddingUpstreamError' || message.includes('嵌入服务')) {
     return '嵌入服务暂时不可用，请稍后重试';
+  }
+  if (error?.name === 'GraphRecursionError' || message.includes('Recursion limit')) {
+    return '分析步骤超出上限，请缩小问题范围或稍后重试';
   }
   return 'AI 服务暂时不可用，请稍后重试';
 }
@@ -177,6 +184,18 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
     .where(and(inArray(documents.kbId, input.kbIds), eq(documents.status, 'ready')));
   const readyCount = readyRow?.count ?? 0;
 
+  const [codeRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(documents)
+    .where(
+      and(
+        inArray(documents.kbId, input.kbIds),
+        eq(documents.status, 'ready'),
+        eq(documents.sourceType, 'github'),
+      ),
+    );
+  const hasCodeDocs = readyCount > 0 && (codeRow?.count ?? 0) > 0;
+
   // FR-044: no ready documents → fixed notice without calling the model.
   if (readyCount === 0) {
     const assistantId = randomUUID();
@@ -206,10 +225,28 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
     maxCalls: config.maxSearchCalls,
     registry,
   });
+  const tools: StructuredToolInterface[] = [retrievalTool];
+  if (hasCodeDocs) {
+    tools.push(
+      ...createCodeTools({
+        db,
+        kbIds: input.kbIds,
+        maxCalls: config.maxCodeReads,
+        maxReadLines: config.codeReadMaxLines,
+        registry,
+      }),
+    );
+  }
   const model = deps.createModel();
   const history = input.uiMessages.slice(-config.historyWindow);
   const lcMessages = await toBaseMessages(history);
-  const agent = createAgent({ model, tools: [retrievalTool], systemPrompt: SYSTEM_PROMPT });
+  const agent = createAgent({
+    model,
+    tools,
+    systemPrompt: hasCodeDocs ? `${SYSTEM_PROMPT}
+
+${CODE_AGENT_PROMPT}` : SYSTEM_PROMPT,
+  });
 
   const abortController = new AbortController();
   const signal = AbortSignal.any([input.signal, abortController.signal]);
@@ -303,6 +340,8 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
               documentName: snapshot.documentName,
               page: snapshot.page,
               headingPath: snapshot.headingPath,
+              startLine: snapshot.startLine,
+              endLine: snapshot.endLine,
               snippet: snapshot.snippet,
               rank: snapshot.rank,
               score: snapshot.score,
@@ -369,6 +408,7 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
       }
       state.failed = true;
       state.errorMessage = friendlyError(capturedError);
+      deps.logError?.(capturedError, 'chat model stream error');
       return [{ type: 'error', errorText: state.errorMessage }];
     }
     if (chunk.type === 'tool-output-available') {
