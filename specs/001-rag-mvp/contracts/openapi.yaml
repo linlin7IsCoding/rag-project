@@ -1,0 +1,644 @@
+openapi: 3.1.0
+info:
+  title: RAG Knowledge Base API
+  version: 0.1.0
+  description: |
+    RAG 知识库问答系统 REST API（MVP）。
+
+    - 鉴权：除 `POST /auth/login`、`GET /health` 外，全部接口要求 `Authorization: Bearer <JWT>`。
+    - 错误响应统一为 `{ "error": { "code": "...", "message": "...", "details": ... } }`。
+    - `POST /chat` 由 LangChain agent（检索工具可调用 0~N 次）处理，返回 AI SDK UI Message Stream（`text/event-stream`），格式遵循 Vercel AI SDK 的 UI Message Stream 协议；
+      流式下发的 `data-citations` 数据部分与库中持久化的 citations 内容一致。
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: users
+  - name: knowledge-bases
+  - name: documents
+  - name: conversations
+  - name: chat
+  - name: retrieval
+  - name: system
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      security: []
+      summary: 健康检查
+      responses:
+        '200':
+          description: 服务与数据库正常
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  db: { type: string, enum: [ok] }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: 邮箱密码登录
+      description: 每 IP 每分钟限流 10 次；邮箱不存在与密码错误返回同样的 401。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, user]
+                properties:
+                  accessToken: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: 当前登录用户
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /users:
+    get:
+      tags: [users]
+      summary: 用户列表（admin）
+      responses:
+        '200':
+          description: 用户列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [users]
+      summary: 创建用户（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, password, role]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                password: { type: string, minLength: 8 }
+                role: { type: string, enum: [admin, member] }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/{userId}:
+    patch:
+      tags: [users]
+      summary: 修改用户（admin）
+      description: 可修改 name、role、isActive（停用/启用）、password（重置密码）。
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                role: { type: string, enum: [admin, member] }
+                isActive: { type: boolean }
+                password: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /knowledge-bases:
+    get:
+      tags: [knowledge-bases]
+      summary: 知识库列表
+      responses:
+        '200':
+          description: 知识库数组
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/KnowledgeBase' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [knowledge-bases]
+      summary: 创建知识库
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeBase' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /knowledge-bases/{kbId}:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    get:
+      tags: [knowledge-bases]
+      summary: 知识库详情
+      responses:
+        '200':
+          description: 知识库
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeBase' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [knowledge-bases]
+      summary: 重命名/修改描述
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 500, nullable: true }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeBase' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [knowledge-bases]
+      summary: 删除知识库（级联删除文档/切片/文件）
+      responses:
+        '204': { description: 已删除 }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /knowledge-bases/{kbId}/documents:
+    parameters:
+      - $ref: '#/components/parameters/KbId'
+    get:
+      tags: [documents]
+      summary: 知识库下的文档列表
+      responses:
+        '200':
+          description: 文档数组（按创建时间倒序）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Document' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [documents]
+      summary: 上传文档（异步入库）
+      description: |
+        接受 `multipart/form-data`，字段 `file`。仅允许 `.pdf`、`.docx`，大小 ≤ MAX_UPLOAD_BYTES（默认 50MB）。
+        立即创建 pending 文档并返回 202；后台任务完成后状态变为 ready/failed。
+        同一知识库内相同 SHA-256 内容返回 409。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '202':
+          description: 已接收，等待后台处理
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /documents/{documentId}:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [documents]
+      summary: 文档详情（用于轮询状态）
+      responses:
+        '200':
+          description: 文档
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [documents]
+      summary: 删除文档（含切片与原文件）
+      responses:
+        '204': { description: 已删除 }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /documents/{documentId}/reprocess:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [documents]
+      summary: 重试/重新处理
+      description: 将 failed 文档重试，或将 ready 文档重新解析切分并替换全部切片。处理进行中重复调用返回 409。
+      responses:
+        '202':
+          description: 已重新入队
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /documents/{documentId}/file:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [documents]
+      summary: 下载原始文件
+      responses:
+        '200':
+          description: 原始文件二进制
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /conversations:
+    get:
+      tags: [conversations]
+      summary: 当前用户的会话列表（按更新时间倒序）
+      responses:
+        '200':
+          description: 会话摘要数组
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConversationSummary' }
+
+  /conversations/{conversationId}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [conversations]
+      summary: 会话详情（含消息与引用快照）
+      responses:
+        '200':
+          description: 会话详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [conversations]
+      summary: 重命名会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationSummary' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [conversations]
+      summary: 删除会话
+      responses:
+        '204': { description: 已删除 }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /chat:
+    post:
+      tags: [chat]
+      summary: 流式问答（AI SDK UI Message Stream）
+      description: |
+        请求体沿用 Vercel AI SDK `useChat` 的默认传输格式：
+        `{ "id": "<chat id>", "messages": UIMessage[], "conversationId"?: "<uuid>", "kbIds": ["<uuid>", ...] }`。
+
+        服务端取最后一条用户消息文本作为问题（空或 > 2000 字 → 400）；由 LangChain agent（createAgent）通过检索工具
+        search_knowledge_base 自行调用 0~N 次混合检索（默认上限 2 次）并流式生成回答。
+        - 响应为 `text/event-stream`（AI SDK UI Message Stream；包含文本增量、工具调用/工具结果部分（检索进度）、
+          `data-citations` 自定义数据部分（引用快照数组，rank 对应回答中的 [n]）、错误部分等）。
+        - 响应头 `X-Conversation-Id` 返回所在会话 ID（新会话时为新建的 ID）。
+        - 未提供 conversationId 时自动新建会话，标题取问题前 30 字。
+        - 所选知识库无 ready 文档：不构建 agent，流式返回固定提示且无 citations。
+        - 工具检索为空：回答为明确的“未找到”提示、无 citations，文本中的 [n] 引用标记被剥离。
+        - 客户端断开会中止 agent 与上游生成，已生成内容以 interrupted 状态保存。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages, kbIds]
+              properties:
+                id: { type: string, description: AI SDK chat id }
+                conversationId: { type: string, format: uuid, nullable: true }
+                kbIds:
+                  type: array
+                  items: { type: string, format: uuid }
+                  description: 至少选择一个知识库
+                messages:
+                  type: array
+                  description: AI SDK UIMessage 数组（含历史）
+                  items: { $ref: '#/components/schemas/UIMessage' }
+      responses:
+        '200':
+          description: UI Message Stream
+          headers:
+            X-Conversation-Id:
+              schema: { type: string, format: uuid }
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /retrieval/search:
+    post:
+      tags: [retrieval]
+      summary: 检索调试（返回候选切片与三路排名）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query, kbIds]
+              properties:
+                query: { type: string, minLength: 1, maxLength: 2000 }
+                kbIds:
+                  type: array
+                  minItems: 1
+                  items: { type: string, format: uuid }
+                topK: { type: integer, minimum: 1, maximum: 10, default: 6 }
+      responses:
+        '200':
+          description: 检索结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/RetrievalResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    KbId:
+      name: kbId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: 请求校验失败
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthorized:
+      description: 未认证或 token 无效/过期
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: 资源不存在或不属于当前用户
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: 资源冲突（重名、重复内容、处理进行中等）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    PayloadTooLarge:
+      description: 文件超过大小上限
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    TooManyRequests:
+      description: 请求过于频繁
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, UPSTREAM_ERROR] }
+            message: { type: string }
+            details: {}
+
+    User:
+      type: object
+      required: [id, email, name, role, isActive, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [admin, member] }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    KnowledgeBase:
+      type: object
+      required: [id, name, documentCount, readyDocumentCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        documentCount: { type: integer }
+        readyDocumentCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Document:
+      type: object
+      required: [id, kbId, filename, mimeType, sizeBytes, status, chunkCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kbId: { type: string, format: uuid }
+        filename: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        status: { type: string, enum: [pending, processing, ready, failed] }
+        errorMessage: { type: string, nullable: true }
+        chunkCount: { type: integer }
+        pageCount: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        processedAt: { type: string, format: date-time, nullable: true }
+
+    Citation:
+      type: object
+      required: [rank, documentName, snippet, score]
+      properties:
+        rank: { type: integer, description: "对应回答中的 [n]" }
+        chunkId: { type: string, format: uuid, nullable: true }
+        documentId: { type: string, format: uuid, nullable: true }
+        documentName: { type: string }
+        page: { type: integer, nullable: true }
+        headingPath: { type: string, nullable: true }
+        snippet: { type: string }
+        score: { type: number, format: float }
+
+    Message:
+      type: object
+      required: [id, role, content, status, createdAt]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        status: { type: string, enum: [completed, interrupted, failed] }
+        model: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true }
+        citations:
+          type: array
+          items: { $ref: '#/components/schemas/Citation' }
+        createdAt: { type: string, format: date-time }
+
+    ConversationSummary:
+      type: object
+      required: [id, title, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ConversationDetail:
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              items: { $ref: '#/components/schemas/Message' }
+
+    UIMessage:
+      type: object
+      description: "Vercel AI SDK UIMessage（{ id, role, parts: [...] }），此处仅约束关键字段。"
+      required: [role, parts]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant, system] }
+        parts:
+          type: array
+          items: { type: object }
+
+    RetrievalResult:
+      type: object
+      required: [chunkId, documentId, documentName, content, denseRank, sparseRank, rrfScore]
+      properties:
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        documentName: { type: string }
+        page: { type: integer, nullable: true }
+        headingPath: { type: string, nullable: true }
+        content: { type: string }
+        denseRank: { type: integer, nullable: true }
+        sparseRank: { type: integer, nullable: true }
+        rrfScore: { type: number, format: float }

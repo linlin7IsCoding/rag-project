@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - argon2
+  - '@node-rs/jieba'
