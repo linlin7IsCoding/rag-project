@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, LogOut, MessageSquare, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
@@ -17,6 +17,8 @@ export default function AppLayout() {
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isChat = pathname === '/chat' || pathname.startsWith('/chat/');
 
   const me = useQuery({
     queryKey: ['auth', 'me'],
@@ -33,6 +35,14 @@ export default function AppLayout() {
     logout();
     navigate('/login', { replace: true });
   };
+
+  if (isChat) {
+    return (
+      <div className="h-dvh w-full overflow-hidden bg-canvas text-ink">
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-full flex-col bg-background">

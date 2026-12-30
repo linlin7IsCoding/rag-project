@@ -1,5 +1,5 @@
 import type { UIMessage } from 'ai';
-import type { Citation } from './types';
+import type { Citation, ConversationMessage } from './types';
 
 export interface ToolPartInfo {
   toolName: string;
@@ -62,4 +62,23 @@ export function formatCitationLocation(citation: Pick<Citation, 'page' | 'headin
   if (typeof citation.page === 'number') parts.push(`第 ${citation.page} 页`);
   if (citation.headingPath) parts.push(citation.headingPath);
   return parts.join(' / ');
+}
+
+export function conversationMessageToUIMessage(message: ConversationMessage): UIMessage {
+  const parts: UIMessage['parts'] = [];
+  let text = message.content;
+  if (message.role === 'assistant' && message.status === 'failed' && !text.trim()) {
+    text = `生成失败：${message.errorMessage ?? '请稍后重试'}`;
+  }
+  if (text.length > 0) {
+    parts.push({ type: 'text', text });
+  }
+  if (message.role === 'assistant' && message.citations.length > 0) {
+    parts.push({
+      type: 'data-citations',
+      id: `${message.id}-citations`,
+      data: { citations: message.citations },
+    });
+  }
+  return { id: message.id, role: message.role, parts };
 }

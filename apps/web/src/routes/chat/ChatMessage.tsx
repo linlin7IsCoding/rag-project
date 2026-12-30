@@ -11,6 +11,7 @@ import {
 import { Message, MessageContent, MessageResponse } from '@/components/ai-elements/message';
 import { Sources, SourcesContent, SourcesTrigger } from '@/components/ai-elements/sources';
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from '@/components/ai-elements/tool';
+import BrandMark from '@/components/brand-mark';
 import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
@@ -40,7 +41,7 @@ function InlineCitationBadge({ citation }: { citation: Citation }) {
           <button
             type="button"
             aria-label={`引用 ${citation.rank}：《${citation.documentName}》`}
-            className="mx-0.5 inline-flex h-4 min-w-4 cursor-default items-center justify-center rounded-full bg-secondary px-1 align-baseline text-[10px] font-medium text-secondary-foreground hover:bg-secondary/70"
+            className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-default items-center justify-center rounded-md bg-brand-soft px-1 align-baseline text-[10.5px] font-medium text-brand-strong transition-colors hover:bg-[#eedfd4]"
           >
             [{citation.rank}]
           </button>
@@ -93,14 +94,15 @@ function ToolPartView({ tool }: { tool: ToolPartInfo }) {
   }
 
   return (
-    <Tool defaultOpen={false}>
+    <Tool defaultOpen={false} className="mb-0 w-full rounded-xl border-hairline bg-white/60">
       <ToolHeader
         type="dynamic-tool"
         state={tool.state as DynamicToolUIPart['state']}
         toolName={tool.toolName}
         title={title}
+        className="px-3 py-2.5"
       />
-      <ToolContent>
+      <ToolContent className="px-3 pt-0 pb-3 text-xs">
         {tool.input !== undefined && <ToolInput input={tool.input} />}
         <ToolOutput output={tool.output} errorText={tool.errorText} />
       </ToolContent>
@@ -146,6 +148,7 @@ export default function ChatMessage({
 
   return (
     <Message from={message.role}>
+      {message.role === 'assistant' && <BrandMark className="size-4 shrink-0 text-brand" />}
       <MessageContent>
         {message.parts.map((part, index) => {
           if (part.type === 'text') {
@@ -154,6 +157,7 @@ export default function ChatMessage({
             return (
               <MessageResponse
                 key={`text-${index}-${citations.length}`}
+                className="h-auto w-full"
                 components={components}
               >
                 {text}
@@ -165,22 +169,25 @@ export default function ChatMessage({
           return null;
         })}
         {message.role === 'assistant' && isStreaming && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Spinner className="size-3.5" />
+          <div className="flex items-center gap-1.5 text-xs text-ink-faint">
+            <Spinner className="size-3.5 text-brand" />
             {hasContent ? '正在生成…' : '正在思考…'}
           </div>
         )}
       </MessageContent>
 
       {message.role === 'assistant' && citations.length > 0 && (
-        <Sources>
-          <SourcesTrigger count={citations.length}>
-            <span className="inline-flex items-center gap-1 font-medium">
+        <Sources className="mb-0 mt-1">
+          <SourcesTrigger
+            count={citations.length}
+            className="group/trigger inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/70 px-2.5 py-1 text-xs font-medium text-ink-soft transition-colors hover:bg-white hover:text-ink"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
               引用了 {citations.length} 个来源
-              <ChevronDownIcon className="size-4" />
+              <ChevronDownIcon className="size-3.5 transition-transform group-data-[state=open]/trigger:rotate-180" />
             </span>
           </SourcesTrigger>
-          <SourcesContent>
+          <SourcesContent className="mt-2.5 grid w-full gap-2 sm:grid-cols-2">
             {citations.map((citation) => {
               const location = formatCitationLocation(citation);
               return (
@@ -188,16 +195,16 @@ export default function ChatMessage({
                   key={citation.rank}
                   type="button"
                   onClick={() => openCitation(citation)}
-                  className="flex w-full max-w-xl items-start gap-2 rounded-md p-1.5 text-left text-xs transition-colors hover:bg-muted"
+                  className="flex w-full items-start gap-2 rounded-xl border border-hairline bg-white/70 p-2.5 text-left text-xs transition-colors hover:border-black/10 hover:bg-white"
                 >
-                  <Badge variant="secondary" className="shrink-0">
+                  <Badge className="shrink-0 rounded-md bg-brand-soft px-1.5 text-[11px] font-medium text-brand-strong hover:bg-brand-soft">
                     [{citation.rank}]
                   </Badge>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-foreground">
+                    <span className="block font-medium text-ink">
                       《{citation.documentName}》{location && ` · ${location}`}
                     </span>
-                    <span className="line-clamp-2 text-muted-foreground">{citation.snippet}</span>
+                    <span className="mt-0.5 line-clamp-2 text-ink-soft">{citation.snippet}</span>
                   </span>
                 </button>
               );

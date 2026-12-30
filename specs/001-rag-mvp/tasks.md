@@ -89,9 +89,9 @@
 **Independent Test**: 对话后刷新/重开，会话侧栏可见，点开恢复消息与引用；其他用户访问返回 404。
 **FR**: FR-050, FR-051
 
-- [ ] **T043** [US4] `modules/conversations/routes.ts`：`GET /api/conversations`（仅本人，倒序）、`GET /api/conversations/:id`（含消息与 citations 快照）、`PATCH` 重命名、`DELETE`；非本人一律 404
-- [ ] **T044** [P] [US4] API 测试 `tests/conversations.test.ts`：隔离（他人会话 404）、继续对话复用会话、标题生成（≤30 字）、删除级联
-- [ ] **T045** [US4] 前端会话侧栏：列表、新建对话、打开历史（将 DB 消息转换为 UIMessage，citations 转为同样的 `data-citations` 消息部分以便复用引用渲染）、重命名、删除；`/chat/:conversationId` 路由同步
+- [x] **T043** [US4] `modules/conversations/routes.ts`：`GET /api/conversations`（仅本人，倒序）、`GET /api/conversations/:id`（含消息与 citations 快照）、`PATCH` 重命名、`DELETE`；非本人一律 404（`dto.ts` 定义 zod 响应 schema；`service.ts` 以 `userId` 过滤，重命名不改 `updatedAt`；删除依赖 FK 级联清理消息与引用；`GET :id` 用户消息也返回 `citations: []`）
+- [x] **T044** [P] [US4] API 测试 `tests/conversations.test.ts`：隔离（他人会话 404）、继续对话复用会话、标题生成（≤30 字）、删除级联（另覆盖 401、列表排序与续聊置顶、详情消息/引用快照、重命名校验、源文档删除后引用快照保留；8 个用例）
+- [x] **T045** [US4] 前端会话侧栏：列表、新建对话、打开历史（将 DB 消息转换为 UIMessage，citations 转为同样的 `data-citations` 消息部分以便复用引用渲染）、重命名、删除；`/chat/:conversationId` 路由同步（`ChatSidebar.tsx` + 移动端“历史”下拉；失败消息空内容回退为“生成失败：…”文本；新建会话通过 `setMessages` 注入而非 remount，切换/新建时重置消息并失效缓存）
 
 ## Phase 7: US5 - 检索调试与质量回归 (P3)
 

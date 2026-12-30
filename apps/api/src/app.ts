@@ -17,6 +17,7 @@ import embedderPlugin from './plugins/embedder.js';
 import jobsPlugin from './plugins/jobs.js';
 import authRoutes from './modules/auth/routes.js';
 import chatRoutes from './modules/chat/routes.js';
+import conversationRoutes from './modules/conversations/routes.js';
 import documentRoutes from './modules/documents/routes.js';
 import knowledgeBaseRoutes from './modules/knowledge-bases/routes.js';
 import retrievalRoutes from './modules/retrieval/routes.js';
@@ -154,6 +155,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(documentRoutes, { prefix: '/api' });
   await app.register(retrievalRoutes, { prefix: '/api/retrieval' });
   await app.register(chatRoutes, { prefix: '/api', createModel: options.chatModel });
+  await app.register(conversationRoutes, { prefix: '/api/conversations' });
 
   return app;
 }

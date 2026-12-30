@@ -29,7 +29,8 @@ eval/       黄金问答集与评测脚本（US5 阶段）
 - **US1 登录与用户管理完成**（T016–T020）：登录/`/auth/me`/登录限流、管理员用户管理接口、13 个接口测试、前端登录页与路由守卫、用户管理页（新建/停用启用/改角色/重置密码）。
 - **US2 知识库与文档入库完成**（T021–T032）：知识库 CRUD（含文档数聚合）、PDF/DOCX 上传校验与去重（SHA-256）、pg-boss 异步入库 worker（解析 → 标题感知切分 → SiliconFlow BGE-M3 嵌入 → chunks 写入 + jieba 全文索引）、状态机与超时巡检、重试/重新处理/删除/下载接口、54 个后端测试、前端知识库列表页与详情页（拖拽上传、状态轮询、重试/删除/下载）。
 - **US3 对话与检索完成**（T033–T042）：混合检索（pgvector 稠密 top20 + jieba 全文 top20 + RRF 融合，`/api/retrieval/search` 调试接口）、LangChain v1 `createAgent` + `search_knowledge_base` 工具 + `ChatDeepSeek` 流式问答（`POST /api/chat`，AI SDK UI Message Stream）、引用注册表（按切片去重、全局编号）+ `data-citations` 下发 + 消息/引用快照/token 用量落库、无 ready 文档固定提示、无引用剥离 `[n]`、检索次数上限、中断/错误状态持久化；71 个后端测试；前端对话页（AI Elements 对话/消息/工具/来源组件、知识库多选、`useChat` 流式渲染、行内引用悬浮卡片与来源抽屉、停止生成/失败重试/自动滚动）。
-- 下一步：US4 会话历史管理（T043 起），见 tasks.md。
+- **US4 会话历史管理完成**（T043–T045）：会话接口 `GET /api/conversations`（仅本人、按最近更新倒序）、`GET /api/conversations/:conversationId`（消息 + 引用快照）、`PATCH` 重命名、`DELETE`（级联清理；非本人一律 404）；79 个后端测试；前端会话侧栏（历史列表、新建对话、重命名对话框、删除确认、移动端“历史”下拉）、`/chat/:conversationId` 路由同步、历史消息经 `setMessages` 注入并复用 `data-citations` 引用渲染、续聊追加到同一会话、流结束后刷新侧栏与详情。
+- 下一步：US5 检索调试与质量回归（T046 起），见 tasks.md。
 
 ## 本地启动（摘要）
 

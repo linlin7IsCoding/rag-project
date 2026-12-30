@@ -1,5 +1,12 @@
 import { useAuthStore } from '@/stores/auth';
-import type { DocumentItem, KnowledgeBase, User, UserRole } from './types';
+import type {
+  ConversationDetail,
+  ConversationSummary,
+  DocumentItem,
+  KnowledgeBase,
+  User,
+  UserRole,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -154,4 +161,17 @@ export const documentsApi = {
     link.click();
     URL.revokeObjectURL(url);
   },
+};
+
+export const conversationsApi = {
+  list: () => apiFetch<ConversationSummary[]>('/conversations'),
+  get: (conversationId: string) =>
+    apiFetch<ConversationDetail>(`/conversations/${conversationId}`),
+  rename: (conversationId: string, title: string) =>
+    apiFetch<ConversationSummary>(`/conversations/${conversationId}`, {
+      method: 'PATCH',
+      body: { title },
+    }),
+  remove: (conversationId: string) =>
+    apiFetch<void>(`/conversations/${conversationId}`, { method: 'DELETE' }),
 };

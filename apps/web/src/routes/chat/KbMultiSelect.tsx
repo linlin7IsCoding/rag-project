@@ -33,15 +33,20 @@ export default function KbMultiSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="选择知识库">
-          <Database className="size-4" />
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="选择知识库"
+          className="h-8 gap-1.5 rounded-full px-2.5 text-[13px] font-normal text-ink-soft hover:bg-canvas-soft hover:text-ink aria-expanded:bg-canvas-soft aria-expanded:text-ink"
+        >
+          <Database className="size-3.5" />
           {selectedIds.length > 0
             ? `已选 ${selectedIds.length} 个知识库 · ${readyTotal} 篇就绪`
             : '选择知识库'}
-          <ChevronDown className="size-4 opacity-60" />
+          <ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
+      <DropdownMenuContent align="start" className="w-72 rounded-xl">
         <DropdownMenuLabel>选择要检索的知识库</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {loading && (

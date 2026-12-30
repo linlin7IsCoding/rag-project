@@ -46,3 +46,27 @@ export interface Citation {
   snippet: string;
   score: number;
 }
+
+export type MessageStatus = 'completed' | 'interrupted' | 'failed';
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  status: MessageStatus;
+  model: string | null;
+  errorMessage: string | null;
+  citations: Citation[];
+  createdAt: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ConversationMessage[];
+}

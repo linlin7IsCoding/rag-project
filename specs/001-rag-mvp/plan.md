@@ -264,7 +264,7 @@ ORDER BY rrf DESC LIMIT $4;
 - **引用下发与落库**：流末尾发出一条 `data-citations` 自定义数据部分 `{ citations: Citation[] }`，前端 Sources/InlineCitation 读取；`citations` 同时持久化到 `citations` 表（rank 为全局编号 1..N，`score=rrfScore`，快照 `document_name/page/heading_path/snippet(≤300字)`，`chunk_id` 外键 `ON DELETE SET NULL`）。
 - **无 ready 文档兜底（FR-044）**：不构建 agent，用 `createUIMessageStream` 写入一条固定文本的助手消息并正常结束流；同样持久化该消息（无 citations）。检索工具返回空时由系统提示约束模型输出固定“未找到”文案；`CitationRegistry` 为空 → 不发 `data-citations`，并剥离最终文本中的 `[n]` 标记。
 - **持久化**：流结束后写入助手消息（内容、状态 `completed|interrupted|failed`、模型名、token 用量取自 LangChain `usage_metadata`）、citations 快照与 `conversation.updated_at`。
-- **会话**：首次不带 `conversationId` 时创建会话并写响应头 `X-Conversation-Id`（前端在 `onResponse` 中读取并写入路由状态）；续聊校验归属（非本人 404）。
+- **会话**：首次不带 `conversationId` 时创建会话并写响应头 `X-Conversation-Id`（前端在自定义 `fetch` 中读取并写入路由状态）；续聊校验归属（非本人 404）。
 - **错误与中断**：`signal` 绑定请求中断并传给 `streamEvents`；错误映射为流内 error 部分；流结束根据是否 aborted 写 `completed | interrupted | failed`。
 - **前端传输**：`useChat` + `DefaultChatTransport({ api: '/api/chat' })`；`kbIds` 与 `conversationId` 随请求体附带（历史消息只保留 `text` 部分）；`Authorization` 由自定义 `fetch` 注入并在响应头读取 `X-Conversation-Id`；前端无需感知后端使用 LangChain。
 - **实现备注（US3 落地时的偏差与细节）**：
@@ -292,7 +292,8 @@ ORDER BY rrf DESC LIMIT $4;
 
 - `lib/api.ts`：`fetch` 封装，自动附带 `Authorization: Bearer`，401 时清 token 并跳 `/login`；错误统一解析 `{ error: { code, message } }` 并以 toast 展示。
 - 认证：`zustand` 持久化 token + user；`ProtectedRoute` 守卫。
-- 对话：AI Elements 的对话组件挂载在 `routes/chat`；消息、流式状态由 `useChat` 管理；工具调用部分（`tool-*`）用 AI Elements `Tool`/`Task` 组件渲染为“正在检索知识库：{query} / 命中 N 条”；引用来自流中的 `data-citations` 部分；持久化历史通过 `GET /api/conversations/:id` 加载后注入 `initialMessages`（把 DB citations 转成同样的 `data-citations` 消息部分，保证刷新后引用样式一致）。
+- 对话：AI Elements 的对话组件挂载在 `routes/chat`；消息、流式状态由 `useChat` 管理；工具调用部分（`tool-*`）用 AI Elements `Tool`/`Task` 组件渲染为“正在检索知识库：{query} / 命中 N 条”；引用来自流中的 `data-citations` 部分；持久化历史通过 `GET /api/conversations/:id` 加载后经 `useChat().setMessages` 注入（把 DB citations 转成同样的 `data-citations` 消息部分，保证刷新后引用样式一致）。
+- 会话历史（US4 落地）：`modules/conversations/{dto,service,routes}.ts` 提供列表/详情/重命名/删除，全部按 `userId` 过滤、非本人 404；重命名不改变 `updatedAt`（保持最近对话排序）；`ChatSidebar` 复用 `['conversations']` 查询并内嵌重命名对话框与删除确认框，同时提供移动端“历史”下拉；`/chat/:conversationId?` 为可选参数路由，路由变化时重置消息并加载详情，新建会话拿到 `X-Conversation-Id` 后 `navigate(..., { replace: true })` 同步地址栏；流结束后失效列表与详情缓存。
 - 流式样式细节：`Response` 组件渲染 Markdown 与代码块；生成中显示 `Loader`；失败消息显示重试按钮。
 
 ## Configuration（环境变量）

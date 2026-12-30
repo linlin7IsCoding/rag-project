@@ -14,7 +14,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/chat" replace />} />
-          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/chat/:conversationId?" element={<ChatPage />} />
           <Route path="/kb" element={<KbListPage />} />
           <Route path="/kb/:kbId" element={<KbDetailPage />} />
           <Route element={<RequireAdmin />}>
