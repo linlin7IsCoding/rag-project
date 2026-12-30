@@ -17,7 +17,7 @@
 - 数据：`drizzle-orm`、`drizzle-kit`、`postgres`（postgres.js 驱动）
 - 任务队列：`pg-boss`（Postgres 内队列）
 - 解析：`unpdf`（PDF 按页取文本）、`mammoth`（DOCX → HTML，保留标题层级）、`@node-rs/jieba`（中文分词）
-- Agent / AI：`langchain`（v1：`createAgent`、`tool`）、`@langchain/core`、`@langchain/langgraph`、`@langchain/deepseek`（`ChatDeepSeek`，默认 baseURL `https://api.deepseek.com`）、`@langchain/openai`（`OpenAIEmbeddings`，`configuration.baseURL` 指向 SiliconFlow）
+- Agent / AI：`langchain`（v1：`createAgent`、`tool`）、`@langchain/core`、`@langchain/langgraph`、`@langchain/deepseek`（`ChatDeepSeek`，默认 baseURL `https://api.deepseek.com`）；嵌入不引入额外 SDK，直接 `fetch` 调用 SiliconFlow 兼容 OpenAI 的 `/embeddings` 接口
 - 流式适配：`@ai-sdk/langchain`（`toUIMessageStream` 把 LangChain/LangGraph 流转换为 AI SDK UI Message Stream；`toBaseMessages` 把前端 UIMessage 历史转为 LangChain 消息）
 - 其他：`@node-rs/argon2`、`p-limit`、`file-type`（文件魔数校验）
 
@@ -230,9 +230,9 @@ ORDER BY rrf DESC LIMIT $4;
 
 - **解析**：`unpdf` 的 `extractText(pdf, { mergePages: false })` 得到每页文本数组 → 过滤空页，若全部为空则失败“未提取到文本”。`mammoth.convertToHtml` 后用轻量 HTML 解析（`htmlparser2`）遍历 `h1–h6` 维护标题路径栈，段落归入当前路径；产出统一的 `ParsedBlock[] { text, page?, headingPath }`。
 - **切分**：先按 headingPath 变化分段；段内按句子/换行递归切分到 ≤ 800 token，目标 500，相邻重叠 80；每块正文前缀 `【标题路径】\n`（若存在）；单句超长时按硬切 + 重叠兜底。token 估算函数集中在 `lib/token-estimate.ts`，便于测试与以后替换为真实 tokenizer。
-- **嵌入**：`EmbeddingProvider` 接口（`embed(texts: string[]): Promise<number[][]>`）；生产实现基于 `@langchain/openai` 的 `OpenAIEmbeddings`（`configuration.baseURL` 指向 SiliconFlow，`model: env.EMBEDDING_MODEL`，`dimensions: 1024`），外层 batch 32、`p-limit(2)` 并发、失败指数退避 400ms/800ms/1600ms 最多 3 次、结果 L2 归一化；测试注入确定性 Fake 实现。
-- **全文索引**：`content_tsv = to_tsvector('simple', jiebaSegment(content))` 在应用侧生成并随 INSERT 写入（`@node-rs/jieba`，不建自定义字典；查询端同一函数分词）。
-- **任务**：pg-boss（v10 API：`boss.send('document-ingest', data, { retryLimit: 2, expireInSeconds: 600, singletonKey: documentId })`）。worker 独立进程 `pnpm --filter api worker`；开发脚本可并行起 API + worker。幂等与防残留：写入前再次确认 document 存在且未删除；重处理在单事务内 DELETE+INSERT。处理中删除文档时，worker 事务前检查不到记录即跳过。
+- **嵌入**：`EmbeddingProvider` 接口（`embed(texts: string[]): Promise<number[][]>`）；生产实现（`SiliconFlowEmbeddingProvider`）直接 `fetch` 调用 `{EMBEDDING_BASE_URL}/embeddings`（`model: env.EMBEDDING_MODEL`、`encoding_format: 'float'`，校验返回条数与 1024 维），外层 batch 32、并发 2、失败指数退避 400ms/800ms/1600ms 最多 3 次、结果 L2 归一化；`EMBEDDING_PROVIDER=fake` 时注入确定性 Fake 实现。
+- **全文索引**：`content_tsv = to_tsvector('simple', jiebaSegment(content))` 在应用侧生成并随 INSERT 写入（`@node-rs/jieba`，词典需用 `@node-rs/jieba/dict.js` 显式加载，ESM 下 `dict` 子路径无扩展名会解析失败；不建自定义字典；查询端同一函数分词）。
+- **任务**：pg-boss（v12 API：`boss.send('document-ingest', data, { singletonKey: documentId })`，队列选项 `retryLimit: 2、retryDelay: 30、expireInSeconds: 600`）。worker 独立进程 `pnpm --filter @rag/api dev:worker`（生产 `start:worker`）；根目录 `pnpm dev` 并行起 API + worker + web。幂等与防残留：写入前再次确认 document 存在且未删除；重处理在单事务内 DELETE+INSERT。处理中删除文档时，worker 事务前检查不到记录即跳过。
 - **超时巡检**：worker 内每 5 分钟扫描 `status='processing' AND updated_at < now() - interval '10 minutes'` → 标 failed（"处理超时"），用户可重试。
 - **存储**：`data/uploads/<kbId>/<documentId>.<ext>`；删除文档/知识库时同步删除文件，文件清理失败只记日志不回滚数据库。
 

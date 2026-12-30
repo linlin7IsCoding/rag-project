@@ -1,0 +1,53 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 257 >>
+stream
+BT /F1 12 Tf 72 720 Td 14 TL
+(RAG Knowledge Base Guide) Tj T*
+() Tj T*
+(Chapter 1 Introduction) Tj T*
+(This guide explains how documents are uploaded, parsed and indexed.) Tj T*
+(The embedding model turns each chunk into a 1024 dimensional vector.) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 212 >>
+stream
+BT /F1 12 Tf 72 720 Td 14 TL
+(Chapter 2 Retrieval) Tj T*
+(Hybrid search combines vector similarity with keyword matching.) Tj T*
+(Reciprocal rank fusion merges the two result lists into a final ranking.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000000555 00000 n 
+0000000681 00000 n 
+0000000944 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1014
+%%EOF

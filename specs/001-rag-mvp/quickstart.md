@@ -48,7 +48,7 @@ pnpm db:migrate
 # 3. 初始化管理员
 pnpm db:seed-admin
 
-# 4. 同时启动 API(3000) 与 Web(5173)（worker 在 T026 实现后加入 dev）
+# 4. 同时启动 API(3000)、入库 worker 与 Web(5173)
 pnpm dev
 ```
 

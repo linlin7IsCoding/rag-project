@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.34.10",
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"pnpm --filter @rag/api dev:server\" \"pnpm --filter @rag/web dev\"",
+    "dev": "concurrently -n api,worker,web -c blue,magenta,green \"pnpm --filter @rag/api dev:server\" \"pnpm --filter @rag/api dev:worker\" \"pnpm --filter @rag/web dev\"",
     "build": "pnpm -r build",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -53,18 +53,18 @@
 **Independent Test**: 建库 → 传 PDF + DOCX → 轮询至 ready → `chunks` 行数与 `chunk_count` 一致且含向量。
 **FR**: FR-010 ~ FR-012, FR-020 ~ FR-028
 
-- [ ] **T021** [P] [US2] `modules/knowledge-bases/routes.ts` + service：列表（含 documentCount/readyDocumentCount 聚合）、创建（重名 409）、详情、重命名、删除（DB 级联 + 删除 `data/uploads/<kbId>` 目录）
-- [ ] **T022** [P] [US2] `lib/token-estimate.ts` + `modules/ingestion/chunker.ts`：标题路径分段、递归切分（目标 500 / 最大 800 / 重叠 80）、标题前缀、超长句硬切兜底；导出纯函数
-- [ ] **T023** [US2] `modules/ingestion/parser.ts`：PDF（`unpdf` 逐页提取，过滤空页，全空抛 `未提取到文本`，记录 pageCount）；DOCX（`mammoth.convertToHtml` + `htmlparser2` 维护标题栈，输出 `{ text, headingPath }[]`）；统一为 `ParsedBlock[]`
-- [ ] **T024** [US2] `modules/ingestion/embedder.ts`：`EmbeddingProvider` 接口 + 基于 `@langchain/openai` `OpenAIEmbeddings` 的 SiliconFlow 实现（`configuration.baseURL` 指向 SiliconFlow、`model: 'BAAI/bge-m3'`、`dimensions: 1024`；外层 batch=32、`p-limit(2)`、3 次指数退避重试、L2 归一化）+ Fake 实现
-- [ ] **T025** [US2] `modules/ingestion/index-writer.ts`：jieba 分词 → `to_tsvector('simple', ...)` → 事务内删除旧 chunks、插入新 chunks（含 embedding、content_tsv）、更新 documents 状态与计数
-- [ ] **T026** [US2] `plugins/jobs.ts` + `worker.ts`：pg-boss 启动、`document-ingest` 队列（retryLimit=2、retryDelay=30、expireInSeconds=600、singletonKey）；worker 处理器完成状态机 `pending → processing → ready|failed`，写入前校验文档仍存在，异常映射为可读 `error_message`；每 5 分钟巡检 processing 超时（>10 分钟）标 failed
-- [ ] **T027** [US2] `modules/documents/routes.ts`：上传（`@fastify/multipart`，校验扩展名/MIME/`file-type` 魔数/大小 → 413、SHA-256 判重 → 409、存储文件、插 pending、入队、202）；列表；详情；删除（进行中任务防回写）；`reprocess`（处理中 409）；`GET /file` 下载
-- [ ] **T028** [P] [US2] 单元测试 `tests/chunker.test.ts`、`tests/parser.test.ts`（含无文本 PDF、超长段落、标题路径、重叠）
-- [ ] **T029** [US2] 集成测试 `tests/ingestion.test.ts`：上传 → worker 处理后 ready、切分数、向量非空；重复内容 409；非法类型 400/413；扫描件类 PDF failed 含原因；重处理不重复；处理中删除无残留；mock 嵌入失败触发重试与 failed
-- [ ] **T030** [P] [US2] API 测试 `tests/knowledge-bases.test.ts`、`tests/documents.test.ts`：覆盖 spec US2 全部验收场景
-- [ ] **T031** [US2] 前端 `routes/kb/` 列表页：知识库卡片（文档数/ready 数）、新建/重命名/删除弹窗
-- [ ] **T032** [US2] 前端 `routes/kb/$kbId` 详情页：拖拽/点击上传（仅接受 .pdf/.docx、显示上传进度与错误）、文档表格（状态徽章、切片数、大小、时间、错误原因）、`useQuery` 轮询（存在 pending/processing 时 2s）、重试/重新处理/删除/下载
+- [x] **T021** [P] [US2] `modules/knowledge-bases/routes.ts` + service：列表（含 documentCount/readyDocumentCount 聚合）、创建（重名 409）、详情、重命名、删除（DB 级联 + 删除 `data/uploads/<kbId>` 目录）
+- [x] **T022** [P] [US2] `lib/token-estimate.ts` + `modules/ingestion/chunker.ts`：标题路径分段、递归切分（目标 500 / 最大 800 / 重叠 80）、标题前缀、超长句硬切兜底；导出纯函数
+- [x] **T023** [US2] `modules/ingestion/parser.ts`：PDF（`unpdf` 逐页提取，过滤空页，全空抛 `未提取到文本`，记录 pageCount）；DOCX（`mammoth.convertToHtml` + `htmlparser2` 维护标题栈，输出 `{ text, headingPath }[]`）；统一为 `ParsedBlock[]`
+- [x] **T024** [US2] `modules/ingestion/embedder.ts`：`EmbeddingProvider` 接口 + 直接 `fetch` 调用 SiliconFlow `/embeddings`（`model: 'BAAI/bge-m3'`、`encoding_format: 'float'`、校验 1024 维；外层 batch=32、并发 2、3 次指数退避重试、L2 归一化）+ Fake 实现（偏差说明：未使用 `@langchain/openai` `OpenAIEmbeddings`，避免为单一 REST 接口引入额外 SDK）
+- [x] **T025** [US2] `modules/ingestion/index-writer.ts`：jieba 分词 → `to_tsvector('simple', ...)` → 事务内删除旧 chunks、插入新 chunks（含 embedding、content_tsv）、更新 documents 状态与计数
+- [x] **T026** [US2] `plugins/jobs.ts` + `worker.ts`：pg-boss 启动、`document-ingest` 队列（retryLimit=2、retryDelay=30、expireInSeconds=600、singletonKey）；worker 处理器完成状态机 `pending → processing → ready|failed`，写入前校验文档仍存在，异常映射为可读 `error_message`；每 5 分钟巡检 processing 超时（>10 分钟）标 failed
+- [x] **T027** [US2] `modules/documents/routes.ts`：上传（`@fastify/multipart`，校验扩展名/MIME/`file-type` 魔数/大小 → 413、SHA-256 判重 → 409、存储文件、插 pending、入队、202）；列表；详情；删除（进行中任务防回写）；`reprocess`（处理中 409）；`GET /file` 下载
+- [x] **T028** [P] [US2] 单元测试 `tests/chunker.test.ts`、`tests/parser.test.ts`（含无文本 PDF、超长段落、标题路径、重叠）
+- [x] **T029** [US2] 集成测试 `tests/ingestion.test.ts`：上传 → worker 处理后 ready、切分数、向量非空；重复内容 409；非法类型 400/413；扫描件类 PDF failed 含原因；重处理不重复；处理中删除无残留；mock 嵌入失败触发重试与 failed
+- [x] **T030** [P] [US2] API 测试 `tests/knowledge-bases.test.ts`、`tests/documents.test.ts`：覆盖 spec US2 全部验收场景
+- [x] **T031** [US2] 前端 `routes/kb/` 列表页：知识库卡片（文档数/ready 数）、新建/重命名/删除弹窗
+- [x] **T032** [US2] 前端 `routes/kb/KbDetailPage.tsx`（路由 `/kb/:kbId`）：拖拽/点击上传（仅接受 .pdf/.docx、显示上传进度与错误）、文档表格（状态徽章、切片数、大小、时间、错误原因）、`useQuery` 轮询（存在 pending/processing 时 2s）、重试/重新处理/删除/下载
 
 ## Phase 5: US3 - 流式问答与引用 (P1) 🎯 MVP
 

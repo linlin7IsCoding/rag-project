@@ -1,5 +1,5 @@
 import { useAuthStore } from '@/stores/auth';
-import type { User, UserRole } from './types';
+import type { DocumentItem, KnowledgeBase, User, UserRole } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -95,4 +95,63 @@ export const usersApi = {
     apiFetch<User>('/users', { method: 'POST', body: input }),
   update: (userId: string, input: UpdateUserInput) =>
     apiFetch<User>(`/users/${userId}`, { method: 'PATCH', body: input }),
+};
+
+export interface KnowledgeBaseInput {
+  name: string;
+  description?: string;
+}
+
+export const kbApi = {
+  list: () => apiFetch<KnowledgeBase[]>('/knowledge-bases'),
+  get: (kbId: string) => apiFetch<KnowledgeBase>(`/knowledge-bases/${kbId}`),
+  create: (input: KnowledgeBaseInput) =>
+    apiFetch<KnowledgeBase>('/knowledge-bases', { method: 'POST', body: input }),
+  update: (kbId: string, input: Partial<{ name: string; description: string | null }>) =>
+    apiFetch<KnowledgeBase>(`/knowledge-bases/${kbId}`, { method: 'PATCH', body: input }),
+  remove: (kbId: string) => apiFetch<void>(`/knowledge-bases/${kbId}`, { method: 'DELETE' }),
+};
+
+export const documentsApi = {
+  list: (kbId: string) => apiFetch<DocumentItem[]>(`/knowledge-bases/${kbId}/documents`),
+  upload: (kbId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiFetch<DocumentItem>(`/knowledge-bases/${kbId}/documents`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+  remove: (documentId: string) =>
+    apiFetch<void>(`/documents/${documentId}`, { method: 'DELETE' }),
+  reprocess: (documentId: string) =>
+    apiFetch<DocumentItem>(`/documents/${documentId}/reprocess`, { method: 'POST' }),
+  download: async (document: DocumentItem): Promise<void> => {
+    const token = useAuthStore.getState().token;
+    const res = await fetch(`/api/documents/${document.id}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (res.status === 401) {
+      useAuthStore.getState().logout();
+      window.location.replace('/login');
+      throw new ApiError('UNAUTHORIZED', '登录已过期', 401);
+    }
+    if (!res.ok) {
+      let message = `下载失败（${res.status}）`;
+      try {
+        const data = (await res.json()) as { error?: { message?: string } };
+        if (data.error?.message) message = data.error.message;
+      } catch {
+        // ignore non-JSON body
+      }
+      throw new ApiError('DOWNLOAD_FAILED', message, res.status);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement('a');
+    link.href = url;
+    link.download = document.filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
 };

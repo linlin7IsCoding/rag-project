@@ -8,3 +8,30 @@ export interface User {
   isActive: boolean;
   createdAt: string;
 }
+
+export interface KnowledgeBase {
+  id: string;
+  name: string;
+  description: string | null;
+  documentCount: number;
+  readyDocumentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DocumentStatus = 'pending' | 'processing' | 'ready' | 'failed';
+
+export interface DocumentItem {
+  id: string;
+  kbId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: DocumentStatus;
+  errorMessage: string | null;
+  chunkCount: number;
+  pageCount: number | null;
+  createdAt: string;
+  updatedAt: string;
+  processedAt: string | null;
+}

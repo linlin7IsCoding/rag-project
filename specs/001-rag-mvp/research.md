@@ -28,10 +28,10 @@
 - **Rationale**: 中文关键词命中（编号、专有名词、错误码）对纯向量检索是明显补强；RRF 无需分数归一化，工程简单。BGE-M3 的稀疏向量在 pgvector 中无原生稀疏索引可用，因此不用 sparse 输出，改用 Postgres 全文检索实现词法通道。
 - **Alternatives**: 纯向量检索（MVP 可跑，但召回多样性差，留出扩展难度）；`pg_trgm` 相似度（对短关键词有效但对中文泛化差）；安装 `zhparser`/`pg_bigm` 扩展（需定制镜像，违背最小运维）；`sparsevec` 存 BGE-M3 sparse（索引支持与查询复杂，收益不抵成本）。
 
-## R5. 向量化：SiliconFlow 托管 BGE-M3（1024 维），经 `@langchain/openai` 调用
+## R5. 向量化：SiliconFlow 托管 BGE-M3（1024 维），直接 `fetch` 调用 `/embeddings`
 
-- **Decision**: 使用 `@langchain/openai` 的 `OpenAIEmbeddings`（`configuration.baseURL` 指向 SiliconFlow、`model: 'BAAI/bge-m3'`、`dimensions: 1024`）调用托管 BGE-M3；应用侧封装 `EmbeddingProvider` 接口，外层批量 32、并发 2、重试 3 次、L2 归一化。
-- **Rationale**: 无 GPU 且后端为 Node，本地跑 BGE-M3（Torch）不现实；BGE-M3 中文效果与 8K 上下文适合长切片；托管 API 零运维、成本低；走 LangChain 的嵌入实现与 agent 框架保持同一 AI 生态，减少两套 SDK 并存。索引与查询必须同模型，因此在配置中固化 `EMBEDDING_MODEL`/`EMBEDDING_DIM`，更换需重建。
+- **Decision**: 直接 `fetch` 调用 SiliconFlow 兼容 OpenAI 的 `POST {EMBEDDING_BASE_URL}/embeddings`（`model: 'BAAI/bge-m3'`、`encoding_format: 'float'`，校验 1024 维）调用托管 BGE-M3；应用侧封装 `EmbeddingProvider` 接口（`SiliconFlowEmbeddingProvider`），外层批量 32、并发 2、重试 3 次、L2 归一化。
+- **Rationale**: 无 GPU 且后端为 Node，本地跑 BGE-M3（Torch）不现实；BGE-M3 中文效果与 8K 上下文适合长切片；托管 API 零运维、成本低；嵌入只有一个 REST 接口，直接用 Node 内置 `fetch` 实现（约百余行、可完全控制批大小/重试/超时），比为它引入 `@langchain/openai` 依赖更轻，也不绑死 LangChain 生态。索引与查询必须同模型，因此在配置中固化 `EMBEDDING_MODEL`/`EMBEDDING_DIM`，更换需重建。
 - **Alternatives**: 本地 Ollama bge-m3（需常驻新组件、CPU 慢，违背“不新增组件”与无 GPU）；`@huggingface/transformers` 在 Node 跑 ONNX（模型加载与 CPU 推理在服务进程内占用大）；阿里云百炼 `text-embedding-v4`（可用，但需换模型并按新维度建索引）。
 
 ## R6. Agent 框架：LangChain.js v1（`createAgent`，底层 LangGraph）

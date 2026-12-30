@@ -1,5 +1,6 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -12,13 +13,18 @@ import { env } from './config/env.js';
 import { AppError, ErrorCodes } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
 import dbPlugin from './plugins/db.js';
+import jobsPlugin from './plugins/jobs.js';
 import authRoutes from './modules/auth/routes.js';
+import documentRoutes from './modules/documents/routes.js';
+import knowledgeBaseRoutes from './modules/knowledge-bases/routes.js';
 import healthRoutes from './modules/system/routes.js';
 import userRoutes from './modules/users/routes.js';
+import type { DocumentIngestQueue } from './modules/ingestion/queue.js';
 
 export interface BuildAppOptions {
   databaseUrl?: string;
   logger?: boolean;
+  jobQueue?: DocumentIngestQueue;
 }
 
 const REDACT_PATHS = [
@@ -68,8 +74,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       new AppError(ErrorCodes.TOO_MANY_REQUESTS, '请求过于频繁，请稍后再试', 429),
   });
 
+  await app.register(multipart, {
+    limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1, fields: 10 },
+  });
+
   await app.register(dbPlugin, { url: options.databaseUrl ?? env.DATABASE_URL });
   await app.register(authPlugin);
+  await app.register(jobsPlugin, { queue: options.jobQueue });
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);
@@ -123,6 +134,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(healthRoutes, { prefix: '/api' });
   await app.register(authRoutes, { prefix: '/api' });
   await app.register(userRoutes, { prefix: '/api/users' });
+  await app.register(knowledgeBaseRoutes, { prefix: '/api/knowledge-bases' });
+  await app.register(documentRoutes, { prefix: '/api' });
 
   return app;
 }

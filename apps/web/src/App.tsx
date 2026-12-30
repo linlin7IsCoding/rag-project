@@ -1,9 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { RequireAdmin, RequireAuth } from '@/components/auth-guards';
 import AppLayout from '@/components/layout/AppLayout';
-import KbListPage from '@/routes/KbListPage';
-import LoginPage from '@/routes/LoginPage';
 import UsersPage from '@/routes/admin/UsersPage';
+import KbDetailPage from '@/routes/kb/KbDetailPage';
+import KbListPage from '@/routes/kb/KbListPage';
+import LoginPage from '@/routes/LoginPage';
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/kb" replace />} />
           <Route path="/kb" element={<KbListPage />} />
+          <Route path="/kb/:kbId" element={<KbDetailPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="/admin/users" element={<UsersPage />} />
           </Route>
