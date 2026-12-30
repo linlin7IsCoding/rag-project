@@ -166,11 +166,11 @@ describe('US2 ingestion pipeline', () => {
     );
     expect(await getDoc(documentId)).toMatchObject({ status: 'pending', errorMessage: null });
 
-    // final attempt (retryCount === retryLimit): no rethrow, document marked failed with reason
+    // final attempt (retryCount === retryLimit): no rethrow, document marked failed with a safe reason
     await processIngestJob(deps(alwaysFailing), { documentId, retryCount: 2 });
     const failed = await getDoc(documentId);
     expect(failed.status).toBe('failed');
-    expect(failed.errorMessage).toContain('嵌入服务返回 503');
+    expect(failed.errorMessage).toBe('嵌入服务暂时不可用，请稍后重试');
   });
 
   it('replaces chunks on reprocess without creating duplicates', async () => {

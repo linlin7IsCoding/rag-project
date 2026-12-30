@@ -61,6 +61,8 @@
 
 无违反宪法的复杂度（Complexity Tracking 为空）。
 
+**实现完成复核（T055）**：Phase 8 新增生产 Docker 部署（`apps/api/Dockerfile`、`apps/web/Dockerfile`、`nginx.conf`、prod profile）、全局 ErrorBoundary 与安全/体验复查，未引入新的基础组件；六项原则均保持 PASS。实现细节见 [docs/architecture.md](../../docs/architecture.md) 与 [docs/acceptance.md](../../docs/acceptance.md)。
+
 ## Project Structure
 
 ### Documentation (this feature)

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `001-rag-mvp`
 **Created**: 2026-12-30
-**Status**: Draft
+**Status**: Implemented
 **Input**: 从零构建团队内部 RAG 知识库问答系统：Node.js (TypeScript) 后端 + React 前端 + DeepSeek LLM + PostgreSQL/pgvector + SiliconFlow BGE-M3 向量化；SDD（spec-kit 风格）驱动开发。
 
 ## User Scenarios & Testing

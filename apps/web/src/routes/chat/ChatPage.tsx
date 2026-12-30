@@ -328,6 +328,7 @@ export default function ChatPage() {
               <PromptInputBody>
                 <PromptInputTextarea
                   disabled={historyLoading}
+                  aria-label="输入问题"
                   placeholder={historyLoading ? '正在加载会话…' : '输入你的问题，按 Enter 发送…'}
                   className="max-h-48 min-h-[56px] px-4 pt-3.5 pb-1 text-[15px] leading-6 text-ink placeholder:text-ink-faint disabled:opacity-60"
                 />

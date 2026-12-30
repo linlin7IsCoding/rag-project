@@ -86,7 +86,8 @@ function toReadableError(error: unknown): string {
     return error.message;
   }
   if (error instanceof Error && error.name === 'EmbeddingUpstreamError') {
-    return error.message;
+    // Upstream bodies and env names stay in server logs; the UI only shows a safe, actionable hint.
+    return '嵌入服务暂时不可用，请稍后重试';
   }
   return '文档处理失败，请稍后重试';
 }

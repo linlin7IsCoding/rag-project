@@ -47,7 +47,7 @@ export default function AppLayout() {
   return (
     <div className="flex min-h-full flex-col bg-background">
       <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-6 px-4">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:gap-6">
           <span className="shrink-0 text-sm font-semibold tracking-tight whitespace-nowrap">
             RAG 知识库
           </span>
@@ -81,7 +81,7 @@ export default function AppLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-3">
             {user && (
-              <span className="text-sm whitespace-nowrap text-muted-foreground">
+              <span className="hidden text-sm whitespace-nowrap text-muted-foreground sm:inline">
                 {user.name}
                 <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs">
                   {user.role === 'admin' ? '管理员' : '成员'}

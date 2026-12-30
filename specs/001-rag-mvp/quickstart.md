@@ -1,7 +1,7 @@
 # Quickstart: RAG 知识库问答系统 MVP
 
 **Feature**: 001-rag-mvp | **Date**: 2026-12-30
-> 本文件描述环境准备、启动与验证步骤。M0（规范阶段）完成后项目代码尚未生成，以下命令在实现阶段按 tasks.md 逐步可用。
+> 本文件描述环境准备、启动与验证步骤。实现已完成（Phase 8），以下命令均可直接使用；验收结果见 [docs/acceptance.md](../../docs/acceptance.md)。
 
 ## 前置条件
 
@@ -76,12 +76,19 @@ pnpm test                # vitest（默认使用 Fake Embedding / Fake LLM，不
 ## 生产部署（单机）
 
 ```bash
+# 需先在 .env 配置 JWT_SECRET、ADMIN_EMAIL、ADMIN_PASSWORD、DEEPSEEK_API_KEY、SILICONFLOW_API_KEY
 docker compose --profile prod up -d --build
 ```
 
-- `web`（nginx）在 80 端口托管前端并反向代理 `/api` 到 `api` 容器。
-- `api` 与 `worker` 共用同一镜像、不同入口命令；`db` 数据挂载具名卷；上传文件挂载 `data/uploads` 卷。
-- 首次部署后执行一次 `docker compose exec api pnpm db:migrate && docker compose exec api pnpm db:seed-admin`。
+- 访问 http://localhost （`web` 容器 nginx 80 端口）：托管前端静态资源，并把 `/api` 反向代理到 `api` 容器（SSE 已关闭缓冲）。
+- `api` 启动时自动执行：迁移（`dist/db/migrate.js`）→ 按 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 初始化或重置管理员（`dist/db/seed-admin.js`）→ 启动 API（`dist/server.js`）。
+- `api` 与 `worker` 共用同一镜像（`apps/api/Dockerfile`，多阶段构建、仅含生产依赖、非 root 运行）、不同入口命令；`db` 数据挂载具名卷 `rag_pgdata`，上传文件挂载具名卷 `rag_uploads`（容器内 `/data/uploads`）。
+- 手动迁移/重置管理员：
+  ```bash
+  docker compose exec api node apps/api/dist/db/migrate.js
+  docker compose exec api node apps/api/dist/db/seed-admin.js
+  ```
+- 镜像构建依赖仓库根上下文（`.dockerignore` 已排除 `.env`、`data/`、`node_modules`、`dist` 等）。
 
 ## 常见问题
 

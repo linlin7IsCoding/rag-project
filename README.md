@@ -12,12 +12,15 @@
 - [API 契约](specs/001-rag-mvp/contracts/openapi.yaml)
 - [任务拆解](specs/001-rag-mvp/tasks.md)
 - [快速开始](specs/001-rag-mvp/quickstart.md)
+- [架构说明](docs/architecture.md)
+- [验收记录](docs/acceptance.md)（SC-001~SC-007、安全复查、前端体验复查）
 
 ## 仓库结构
 
 ```
 apps/api    Fastify + Drizzle + pgvector + LangChain agent（TypeScript）
 apps/web    React + Vite + Tailwind + AI SDK UI / AI Elements（TypeScript）
+docs/       架构说明与验收记录
 specs/      spec-kit 规格文档
 .specify/   项目宪法
 eval/       黄金问答集与评测脚本（US5 阶段）
@@ -31,7 +34,7 @@ eval/       黄金问答集与评测脚本（US5 阶段）
 - **US3 对话与检索完成**（T033–T042）：混合检索（pgvector 稠密 top20 + jieba 全文 top20 + RRF 融合，`/api/retrieval/search` 调试接口）、LangChain v1 `createAgent` + `search_knowledge_base` 工具 + `ChatDeepSeek` 流式问答（`POST /api/chat`，AI SDK UI Message Stream）、引用注册表（按切片去重、全局编号）+ `data-citations` 下发 + 消息/引用快照/token 用量落库、无 ready 文档固定提示、无引用剥离 `[n]`、检索次数上限、中断/错误状态持久化；71 个后端测试；前端对话页（AI Elements 对话/消息/工具/来源组件、知识库多选、`useChat` 流式渲染、行内引用悬浮卡片与来源抽屉、停止生成/失败重试/自动滚动）。
 - **US4 会话历史管理完成**（T043–T045）：会话接口 `GET /api/conversations`（仅本人、按最近更新倒序）、`GET /api/conversations/:conversationId`（消息 + 引用快照）、`PATCH` 重命名、`DELETE`（级联清理；非本人一律 404）；79 个后端测试；前端会话侧栏（历史列表、新建对话、重命名对话框、删除确认、移动端“历史”下拉）、`/chat/:conversationId` 路由同步、历史消息经 `setMessages` 注入并复用 `data-citations` 引用渲染、续聊追加到同一会话、流结束后刷新侧栏与详情。
 - **US5 检索调试与质量回归完成**（T046–T048）：黄金集 `eval/golden.jsonl`（33 有答案 + 6 无答案，面向知识库「测试文档」的《具体需求文档.pdf》）、评测脚本 `eval/run.ts`（`pnpm eval`：hit rate@K、MRR、引用准确率、无答案拒答率，与 `eval/baseline.json` 对比，支持 `--no-chat`/`--limit`/`--only`/`--update-baseline`，自动清理临时会话）；修复引用口径（仅下发/持久化回答实际 `[n]` 引用的来源）并收紧系统提示（资料无关或不足时只回复固定“未找到”、不引用任何资料），使无答案问题不产生引用（SC-004）；前端「检索调试」页 `/retrieval`（查询 + 知识库多选 + TopK + 结果卡片展示原文与三路排名）及顶部导航/对话侧栏入口；80 个后端测试；黄金集实测（DeepSeek + BGE-M3）：hit rate@6 100%（33/33）、MRR 0.709、引用准确率 97.0%、无答案拒答率 100%（6/6），基线已写入 `eval/baseline.json`。
-- 下一步：Polish & Cross-Cutting（T049 起），见 tasks.md。
+- **Polish & Cross-Cutting 完成**（T049–T055）：`docs/architecture.md`（架构与流程图）与 `docs/acceptance.md`（SC-001~SC-007 验收记录）；安全复查（前端产物无密钥、日志脱敏、上传路径不含用户输入、入库上游错误不再回显内部细节）；前端体验（全局 ErrorBoundary、空状态/骨架/移动端/a11y 补齐）；生产部署（`apps/api/Dockerfile`、`apps/web/Dockerfile` + `nginx.conf`、`docker-compose.yml` prod profile、`.dockerignore`；本机无 Docker，SC-007 待有 Docker 环境实测）；质量门禁与 Constitution Check 通过，spec 状态更新为 Implemented。
 
 ## 本地启动（摘要）
 
@@ -44,6 +47,16 @@ pnpm dev                  # API :3000 + 入库 worker + Web :5173
 ```
 
 详见 [quickstart.md](specs/001-rag-mvp/quickstart.md)。
+
+## 生产部署（Docker Compose）
+
+```bash
+# .env 中配置 JWT_SECRET、ADMIN_EMAIL、ADMIN_PASSWORD、DEEPSEEK_API_KEY、SILICONFLOW_API_KEY
+docker compose --profile prod up -d --build
+```
+
+- `web`（nginx，80 端口）托管前端并反向代理 `/api`（SSE 关闭缓冲）；`api` 启动时自动迁移并初始化管理员；`worker` 消费入库任务；`db` 与上传文件分别挂载具名卷。
+- 镜像构建上下文为仓库根目录（见 `.dockerignore`）；细节与手动命令见 [quickstart.md](specs/001-rag-mvp/quickstart.md#生产部署单机)。
 
 ## 评测（US5）
 

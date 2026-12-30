@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -227,7 +228,7 @@ export default function UsersPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">用户管理</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -242,6 +243,7 @@ export default function UsersPage() {
 
       <div className="rounded-lg border">
         <Table>
+          <TableCaption className="sr-only">用户列表</TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead>姓名</TableHead>
@@ -307,7 +309,11 @@ export default function UsersPage() {
                       }
                       disabled={updateMutation.isPending}
                     >
-                      <SelectTrigger size="sm" className="w-28">
+                      <SelectTrigger
+                        size="sm"
+                        className="w-28"
+                        aria-label={`${user.name} 的角色`}
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -330,6 +336,7 @@ export default function UsersPage() {
                         variant="outline"
                         size="sm"
                         disabled={updateMutation.isPending || (isSelf && user.isActive)}
+                        aria-label={`${user.isActive ? '停用' : '启用'} ${user.name}`}
                         onClick={() =>
                           updateMutation.mutate({
                             userId: user.id,
@@ -342,6 +349,7 @@ export default function UsersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`重置 ${user.name} 的密码`}
                         onClick={() => setResetTarget(user)}
                       >
                         重置密码

@@ -15,7 +15,7 @@
 ## Phase 1: Setup（项目初始化）
 
 - [x] **T001** 初始化 pnpm workspace：`package.json`（脚本 `dev`/`build`/`test`/`lint`/`typecheck`/`db:generate`/`db:migrate`/`db:seed-admin`）、`pnpm-workspace.yaml`（`apps/*`）、`tsconfig.base.json`（strict、ESM）、`.gitignore`、ESLint + Prettier 配置
-- [x] **T002** [P] 编写 `docker-compose.yml`：`db` 服务使用 `pgvector/pgvector:pg17` 镜像，端口 5432、健康检查、具名卷；预留 `profiles: [prod]` 的 api/web 服务定义（T054 完成）
+- [x] **T002** [P] 编写 `docker-compose.yml`：`db` 服务使用 `pgvector/pgvector:pg17` 镜像，端口 5432、健康检查、具名卷；预留 `profiles: [prod]` 的 api/web 服务定义（T052 完成）
 - [x] **T003** [P] 编写 `.env.example`，包含 plan.md「Configuration」表格中的全部变量与注释
 - [x] **T004** [P] 脚手架 `apps/api`：package.json、tsconfig、`tsx watch` 开发脚本、vitest 配置
 - [x] **T005** 脚手架 `apps/web`：Vite + React + TS、Tailwind、shadcn/ui（radix-nova 预设）初始化与基础组件（button/input/label/card/badge/table/dialog/select/alert-dialog/separator/skeleton）、react-router、TanStack Query、zustand、sonner、`vite.config.ts` 代理 `/api` → `http://localhost:3000`（AI Elements 组件安装并入 T040 执行）
@@ -105,13 +105,13 @@
 
 ## Phase 8: Polish & Cross-Cutting
 
-- [ ] **T049** [P] `README.md` 与 `docs/`：项目简介、架构图、开发与部署指引（链接 quickstart）
-- [ ] **T050** [P] 安全复查：密钥未进前端产物（检查 `vite build` 输出）、日志脱敏、上传路径不与用户输入直接拼接、错误信息不泄露内部细节
-- [ ] **T051** [P] 前端体验：空状态、加载骨架、错误边界、移动端基本可用、a11y 基础（按钮 aria-label）
-- [ ] **T052** 生产 Dockerfile：`apps/api` 与 `apps/web`（多阶段构建，web 由 nginx 托管并反向代理 `/api`）；补全 `docker-compose.yml` 的 prod profile
-- [ ] **T053** 按 quickstart.md 做全流程人工验收，逐条核对 spec.md 的 SC-001 ~ SC-007 并记录结果
+- [x] **T049** [P] `README.md` 与 `docs/`：项目简介、架构图、开发与部署指引（链接 quickstart）（新增 `docs/architecture.md` 架构与流程图、`docs/acceptance.md` 验收记录；README 补充 docs 链接与生产部署段）
+- [x] **T050** [P] 安全复查：密钥未进前端产物（检查 `vite build` 输出）、日志脱敏、上传路径不与用户输入直接拼接、错误信息不泄露内部细节（结果见 `docs/acceptance.md`；修复：入库 `EmbeddingUpstreamError` 不再把上游响应/环境变量名写入 `errorMessage` 展示给用户，统一为安全文案并保留服务端日志）
+- [x] **T051** [P] 前端体验：空状态、加载骨架、错误边界、移动端基本可用、a11y 基础（按钮 aria-label）（新增全局 `ErrorBoundary`；补齐对话输入/用户表角色与操作按钮 aria-label、表格 `sr-only` 描述、窄屏隐藏用户名与标题区 `flex-wrap`）
+- [x] **T052** 生产 Dockerfile：`apps/api` 与 `apps/web`（多阶段构建，web 由 nginx 托管并反向代理 `/api`）；补全 `docker-compose.yml` 的 prod profile（`apps/api/Dockerfile` 仅生产依赖+非 root+迁移/种子/API 启动链；`apps/web/Dockerfile` + `nginx.conf` SPA/反代/SSE 关缓冲；`.dockerignore` 排除 `.env`/`data`；**本机无 Docker CLI，未实际构建运行，待有 Docker 环境验证**）
+- [x] **T053** 按 quickstart.md 做全流程人工验收，逐条核对 spec.md 的 SC-001 ~ SC-007 并记录结果（记录见 `docs/acceptance.md`：SC-001~SC-006 通过，含检索 P95 290ms、首 token 均值 1.1s、25 页 PDF 入库 3.3s 样点；SC-007 因无 Docker 未实测，已静态核对部署文件）
 - [x] **T054** 跑通黄金集评测并写入 `eval/baseline.json`；如 SC-003/SC-004 不达标，调整切分/提示词/检索参数后重测（首轮无答案拒答率 33.3%：收紧系统提示 + citations 仅保留回答实际引用的 `[n]`；复测 hit rate@6 100%、MRR 0.709、引用准确率 97.0%、无答案拒答率 100%，基线已写入；`pnpm eval` 退出码 0）
-- [ ] **T055** 最终 Constitution Check + `pnpm lint && pnpm typecheck && pnpm test` 全部通过；更新 spec 状态为 Implemented
+- [x] **T055** 最终 Constitution Check + `pnpm lint && pnpm typecheck && pnpm test` 全部通过；更新 spec 状态为 Implemented（六项原则复核 PASS；80 个后端测试通过，lint/typecheck/build 通过）
 
 ---
 

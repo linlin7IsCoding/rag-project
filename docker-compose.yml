@@ -1,3 +1,24 @@
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: 3000
+  DATABASE_URL: postgres://rag:rag@db:5432/rag
+  JWT_SECRET: ${JWT_SECRET:?请在 .env 中配置 JWT_SECRET}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+  SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
+  SILICONFLOW_BASE_URL: ${SILICONFLOW_BASE_URL:-https://api.siliconflow.cn/v1}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+  EMBEDDING_DIM: 1024
+  ADMIN_EMAIL: ${ADMIN_EMAIL:?请在 .env 中配置 ADMIN_EMAIL}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 中配置 ADMIN_PASSWORD}
+  UPLOAD_DIR: /data/uploads
+  MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-52428800}
+  LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-siliconflow}
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -16,5 +37,67 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    profiles: ['prod']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: rag-api
+    environment: *api-env
+    # 启动顺序：建表/迁移 → 按 ADMIN_EMAIL/ADMIN_PASSWORD 初始化（或重置）管理员 → 启动 API
+    command:
+      - /bin/sh
+      - -c
+      - node apps/api/dist/db/migrate.js && node apps/api/dist/db/seed-admin.js && node apps/api/dist/server.js
+    volumes:
+      - rag_uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    profiles: ['prod']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: rag-worker
+    environment: *api-env
+    command: ['node', 'apps/api/dist/worker.js']
+    volumes:
+      - rag_uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    profiles: ['prod']
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: rag-web
+    ports:
+      - '80:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   rag_pgdata:
+  rag_uploads:

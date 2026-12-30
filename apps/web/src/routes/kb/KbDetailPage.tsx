@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -286,6 +287,7 @@ export default function KbDetailPage() {
       {docs.length > 0 && (
         <Card className="overflow-hidden py-0">
           <Table>
+            <TableCaption className="sr-only">文档列表</TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead>文件名</TableHead>
