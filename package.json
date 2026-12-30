@@ -10,6 +10,7 @@
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "eval": "node eval/run.ts",
     "db:generate": "pnpm --filter @rag/api db:generate",
     "db:migrate": "pnpm --filter @rag/api db:migrate",
     "db:seed-admin": "pnpm --filter @rag/api db:seed-admin",

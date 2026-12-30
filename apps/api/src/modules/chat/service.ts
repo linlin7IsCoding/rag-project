@@ -267,13 +267,20 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
   let persistPromise: Promise<void> | null = null;
   const persist = () => (persistPromise ??= persistAssistant());
 
+  // Only cite chunks the model actually referenced with [n]; an answer that
+  // reports "not found" must not expose the raw retrieval hits as citations.
+  function citedSnapshots(): CitationRegistry['citations'] {
+    if (state.failed) return [];
+    return registry.referencedIn(state.text);
+  }
+
   async function persistAssistant(): Promise<void> {
     const status: StreamStatus = state.aborted
       ? 'interrupted'
       : state.failed
         ? 'failed'
         : 'completed';
-    const snapshots = status === 'failed' ? [] : registry.citations;
+    const snapshots = status === 'failed' ? [] : registry.referencedIn(state.text);
     try {
       await db.transaction(async (tx) => {
         await tx.insert(messages).values({
@@ -372,12 +379,13 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
     }
     if (chunk.type === 'finish') {
       const out: UIMessageChunk[] = [];
-      if (registry.size > 0 && !citationsEmitted) {
+      const snapshots = citedSnapshots();
+      if (snapshots.length > 0 && !citationsEmitted) {
         citationsEmitted = true;
         out.push({
           type: 'data-citations',
           id: randomUUID(),
-          data: { citations: registry.citations },
+          data: { citations: snapshots },
         });
       }
       out.push(chunk);
@@ -399,13 +407,16 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
             for (const chunk of transformChunk(value)) controller.enqueue(chunk);
           }
           if (cancelled) return;
-          if (registry.size > 0 && !citationsEmitted) {
-            citationsEmitted = true;
-            controller.enqueue({
-              type: 'data-citations',
-              id: randomUUID(),
-              data: { citations: registry.citations },
-            });
+          {
+            const snapshots = citedSnapshots();
+            if (snapshots.length > 0 && !citationsEmitted) {
+              citationsEmitted = true;
+              controller.enqueue({
+                type: 'data-citations',
+                id: randomUUID(),
+                data: { citations: snapshots },
+              });
+            }
           }
           if (signal.aborted) state.aborted = true;
           await persist();

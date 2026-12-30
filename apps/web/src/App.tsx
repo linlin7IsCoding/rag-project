@@ -5,6 +5,7 @@ import UsersPage from '@/routes/admin/UsersPage';
 import ChatPage from '@/routes/chat/ChatPage';
 import KbDetailPage from '@/routes/kb/KbDetailPage';
 import KbListPage from '@/routes/kb/KbListPage';
+import RetrievalPage from '@/routes/retrieval/RetrievalPage';
 import LoginPage from '@/routes/LoginPage';
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/chat/:conversationId?" element={<ChatPage />} />
           <Route path="/kb" element={<KbListPage />} />
           <Route path="/kb/:kbId" element={<KbDetailPage />} />
+          <Route path="/retrieval" element={<RetrievalPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="/admin/users" element={<UsersPage />} />
           </Route>

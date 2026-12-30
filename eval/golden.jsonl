@@ -1,0 +1,39 @@
+{"id":"q01","kb":"测试文档","question":"系统包含哪三个端？","answerable":true,"answer_keywords":["PC 端 Web 管理后台","运营管理小程序","现场前台小程序"],"expected_sources":[{"document":"具体需求文档.pdf","page":1}]}
+{"id":"q02","kb":"测试文档","question":"PC 端是桌面应用吗？它是什么形态？","answerable":true,"answer_keywords":["不是","浏览器访问","Web 管理后台"],"expected_sources":[{"document":"具体需求文档.pdf","page":1}]}
+{"id":"q03","kb":"测试文档","question":"运营管理小程序的主要职责有哪些？","answerable":true,"answer_keywords":["移动端补充","查看今日运营概况","查看房源、订单、任务","处理简单任务"],"expected_sources":[{"document":"具体需求文档.pdf","page":2}]}
+{"id":"q04","kb":"测试文档","question":"现场前台小程序的主要职责是什么？","answerable":true,"answer_keywords":["处理当天执行事项","查看今日入住、退房和在住情况","创建任务","更新任务状态"],"expected_sources":[{"document":"具体需求文档.pdf","page":2}]}
+{"id":"q05","kb":"测试文档","question":"第一阶段的核心业务闭环包括哪些步骤？","answerable":true,"answer_keywords":["PC 后台维护房源和房间","现场前台小程序创建任务","PC 后台查看任务","前台更新任务状态","PC 后台同步显示"],"expected_sources":[{"document":"具体需求文档.pdf","page":2}]}
+{"id":"q06","kb":"测试文档","question":"PC 端首页仪表盘有哪些主要功能？","answerable":true,"answer_keywords":["今日待办任务","今日入住数量","今日退房数量","空房或可用房间数量","库存预警","重要提醒"],"expected_sources":[{"document":"具体需求文档.pdf","page":3}]}
+{"id":"q07","kb":"测试文档","question":"房源/房间管理模块的优先级是什么？","answerable":true,"answer_keywords":["P0","第一阶段必须有基础版本"],"expected_sources":[{"document":"具体需求文档.pdf","page":4}]}
+{"id":"q08","kb":"测试文档","question":"订单/预约管理的主要功能有哪些？","answerable":true,"answer_keywords":["查看订单/预约列表","新增订单","修改订单状态","入住日期和退房日期","关联房源和房间","与房态联动"],"expected_sources":[{"document":"具体需求文档.pdf","page":4}]}
+{"id":"q09","kb":"测试文档","question":"任务管理支持哪些任务类型？","answerable":true,"answer_keywords":["清扫","入住准备","退房检查","维修","补货","客人需求","设备检查"],"expected_sources":[{"document":"具体需求文档.pdf","page":5}]}
+{"id":"q10","kb":"测试文档","question":"任务管理中的任务状态有哪些？","answerable":true,"answer_keywords":["待处理","进行中","已完成","已取消"],"expected_sources":[{"document":"具体需求文档.pdf","page":6}]}
+{"id":"q11","kb":"测试文档","question":"库存管理模块的优先级是什么，有哪些主要功能？","answerable":true,"answer_keywords":["P2","安全库存","入库","出库","领用","损耗","库存流水","低库存提醒"],"expected_sources":[{"document":"具体需求文档.pdf","page":6}]}
+{"id":"q12","kb":"测试文档","question":"财务与经营分析模块包含哪些经营指标？","answerable":true,"answer_keywords":["月度收入","月度费用","月度利润","入住率","ADR","RevPAR","经营趋势图"],"expected_sources":[{"document":"具体需求文档.pdf","page":7}]}
+{"id":"q13","kb":"测试文档","question":"PC 端出勤休假模块有哪些功能？","answerable":true,"answer_keywords":["查看员工出勤情况","查看休假申请","审批休假申请","今日在岗人员","当班人员","休假余额"],"expected_sources":[{"document":"具体需求文档.pdf","page":7}]}
+{"id":"q14","kb":"测试文档","question":"统计分析模块的优先级是什么，有哪些功能？","answerable":true,"answer_keywords":["P3","房源表现对比","入住率趋势","预计收入趋势","咨询转化情况"],"expected_sources":[{"document":"具体需求文档.pdf","page":8}]}
+{"id":"q15","kb":"测试文档","question":"运营管理小程序首页仪表盘可以查看哪些信息？","answerable":true,"answer_keywords":["今日待办","今日入住","今日退房","空房数量","预警信息","近期运营趋势"],"expected_sources":[{"document":"具体需求文档.pdf","page":9}]}
+{"id":"q16","kb":"测试文档","question":"运营管理小程序的房源列表支持哪些操作？","answerable":true,"answer_keywords":["查看房源列表","搜索房源","按状态筛选","查看房源当前状态","进入房源详情"],"expected_sources":[{"document":"具体需求文档.pdf","page":9}]}
+{"id":"q17","kb":"测试文档","question":"运营管理小程序的订单详情可以看到哪些信息？","answerable":true,"answer_keywords":["订单状态","关联房源","入住和退房时间","费用信息","备注或特殊需求"],"expected_sources":[{"document":"具体需求文档.pdf","page":11}]}
+{"id":"q18","kb":"测试文档","question":"运营管理小程序的出勤休假模块有哪些功能？","answerable":true,"answer_keywords":["今日在岗","休假申请","审批状态","休假余额"],"expected_sources":[{"document":"具体需求文档.pdf","page":12}]}
+{"id":"q19","kb":"测试文档","question":"现场前台小程序的工作台首页有哪些功能？","answerable":true,"answer_keywords":["今日入住","今日退房","在住数量","待处理事项","今日任务","最新消息","创建新的房源/房间任务"],"expected_sources":[{"document":"具体需求文档.pdf","page":13}]}
+{"id":"q20","kb":"测试文档","question":"现场前台小程序的预约详情页面支持办理哪些操作？","answerable":true,"answer_keywords":["查看预约状态","查看房源和房间信息","查看入住时间","查看退房时间","办理入住"],"expected_sources":[{"document":"具体需求文档.pdf","page":14}]}
+{"id":"q21","kb":"测试文档","question":"房态总览可以查看哪些房间状态，优先级是什么？","answerable":true,"answer_keywords":["总房数","可入住房间","在住房间","清扫中房间","维修中房间","P0"],"expected_sources":[{"document":"具体需求文档.pdf","page":15}]}
+{"id":"q22","kb":"测试文档","question":"现场前台小程序新建待办任务时需要填写哪些信息？","answerable":true,"answer_keywords":["关联房源","关联房间","任务类型","任务标题","计划时间","优先级","负责人","备注"],"expected_sources":[{"document":"具体需求文档.pdf","page":16}]}
+{"id":"q23","kb":"测试文档","question":"房间清洁模块有哪些主要功能？","answerable":true,"answer_keywords":["待清洁房间","清洁中房间","已完成清洁房间","修改清扫状态","按房源查看清扫任务"],"expected_sources":[{"document":"具体需求文档.pdf","page":17}]}
+{"id":"q24","kb":"测试文档","question":"现场前台小程序的消息中心有哪些功能？","answerable":true,"answer_keywords":["查看通知列表","按类型查看通知","查看未读消息","标记已读"],"expected_sources":[{"document":"具体需求文档.pdf","page":17}]}
+{"id":"q25","kb":"测试文档","question":"核心数据对象中的用户/员工需要支持哪些功能？","answerable":true,"answer_keywords":["登录","角色区分","账号启用和停用","与任务负责人关联"],"expected_sources":[{"document":"具体需求文档.pdf","page":18}]}
+{"id":"q26","kb":"测试文档","question":"房间数据对象需要支持哪些功能需求？","answerable":true,"answer_keywords":["新增","编辑","设置房态","设置清扫状态","关联任务","关联预约或订单"],"expected_sources":[{"document":"具体需求文档.pdf","page":19}]}
+{"id":"q27","kb":"测试文档","question":"库存数据对象需要支持哪些功能需求？","answerable":true,"answer_keywords":["物品管理","库存数量管理","入库","出库","低库存提醒","库存流水记录"],"expected_sources":[{"document":"具体需求文档.pdf","page":20}]}
+{"id":"q28","kb":"测试文档","question":"第一阶段最重要的业务流程是什么，验收标准是什么？","answerable":true,"answer_keywords":["流程1：现场前台创建任务","前台小程序创建房间清扫任务","PC 后台可以查看到"],"expected_sources":[{"document":"具体需求文档.pdf","page":21}]}
+{"id":"q29","kb":"测试文档","question":"流程3订单与房态联动的步骤是什么？","answerable":true,"answer_keywords":["办理入住","房态变为在住","办理退房","房态变为待清扫","清扫完成后房态变为可入住"],"expected_sources":[{"document":"具体需求文档.pdf","page":22}]}
+{"id":"q30","kb":"测试文档","question":"第 0 阶段系统底座需要完成哪些内容？","answerable":true,"answer_keywords":["PC Web 后台基础框架","现场前台小程序基础框架","后端接口框架","数据库初版","登录和角色基础","本地启动说明"],"expected_sources":[{"document":"具体需求文档.pdf","page":23}]}
+{"id":"q31","kb":"测试文档","question":"开发优先级中第 3 阶段的目标和需要完成的功能是什么？","answerable":true,"answer_keywords":["库存管理","低库存提醒","消息中心","运营管理小程序","出勤休假基础功能"],"expected_sources":[{"document":"具体需求文档.pdf","page":24}]}
+{"id":"q32","kb":"测试文档","question":"第一阶段最小验收场景包括哪些内容？","answerable":true,"answer_keywords":["PC 后台能打开","现场前台小程序能打开","测试房源和测试房间","创建任务","修改任务状态","数据刷新后不丢失"],"expected_sources":[{"document":"具体需求文档.pdf","page":25}]}
+{"id":"q33","kb":"测试文档","question":"PC 后台和现场前台小程序之间的任务状态如何同步？验收标准是什么？","answerable":true,"answer_keywords":["前台将任务状态改为进行中","PC 后台同步显示进行中","改为已完成","PC 后台同步显示已完成"],"expected_sources":[{"document":"具体需求文档.pdf","page":21}]}
+{"id":"n01","kb":"测试文档","question":"公司年假政策规定每年有几天带薪年假？","answerable":false,"answer_keywords":[],"expected_sources":[]}
+{"id":"n02","kb":"测试文档","question":"客房清洁的标准操作流程（SOP）是什么？","answerable":false,"answer_keywords":[],"expected_sources":[]}
+{"id":"n03","kb":"测试文档","question":"系统支持哪些在线支付渠道？","answerable":false,"answer_keywords":[],"expected_sources":[]}
+{"id":"n04","kb":"测试文档","question":"会员积分和优惠券的规则是怎样的？","answerable":false,"answer_keywords":[],"expected_sources":[]}
+{"id":"n05","kb":"测试文档","question":"员工工资和加班费如何计算？","answerable":false,"answer_keywords":[],"expected_sources":[]}
+{"id":"n06","kb":"测试文档","question":"官网预订的取消政策是什么？","answerable":false,"answer_keywords":[],"expected_sources":[]}

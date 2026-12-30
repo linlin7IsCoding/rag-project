@@ -4,6 +4,7 @@ import type {
   ConversationSummary,
   DocumentItem,
   KnowledgeBase,
+  RetrievalResult,
   User,
   UserRole,
 } from './types';
@@ -161,6 +162,20 @@ export const documentsApi = {
     link.click();
     URL.revokeObjectURL(url);
   },
+};
+
+export interface RetrievalSearchInput {
+  query: string;
+  kbIds: string[];
+  topK?: number;
+}
+
+export const retrievalApi = {
+  search: (input: RetrievalSearchInput) =>
+    apiFetch<{ results: RetrievalResult[] }>('/retrieval/search', {
+      method: 'POST',
+      body: input,
+    }),
 };
 
 export const conversationsApi = {

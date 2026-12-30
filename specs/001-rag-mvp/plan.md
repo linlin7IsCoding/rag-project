@@ -261,8 +261,8 @@ ORDER BY rrf DESC LIMIT $4;
 ```
 
 - **流式与桥接**：`agent.streamEvents(input, { version: 'v2', signal, recursionLimit: env.AGENT_RECURSION_LIMIT })` → `toUIMessageStream(events)`（`@ai-sdk/langchain` v3，自动识别 streamEvents v2，输出文本增量、工具调用/工具结果部分）→ `createUIMessageStreamResponse({ stream })`。若适配器对自定义 data 部分支持不完整，则以 TransformStream 在输出流末尾追加 `data-citations` 部分兜底。
-- **引用下发与落库**：流末尾发出一条 `data-citations` 自定义数据部分 `{ citations: Citation[] }`，前端 Sources/InlineCitation 读取；`citations` 同时持久化到 `citations` 表（rank 为全局编号 1..N，`score=rrfScore`，快照 `document_name/page/heading_path/snippet(≤300字)`，`chunk_id` 外键 `ON DELETE SET NULL`）。
-- **无 ready 文档兜底（FR-044）**：不构建 agent，用 `createUIMessageStream` 写入一条固定文本的助手消息并正常结束流；同样持久化该消息（无 citations）。检索工具返回空时由系统提示约束模型输出固定“未找到”文案；`CitationRegistry` 为空 → 不发 `data-citations`，并剥离最终文本中的 `[n]` 标记。
+- **引用下发与落库**：流末尾发出一条 `data-citations` 自定义数据部分 `{ citations: Citation[] }`，前端 Sources/InlineCitation 读取；`citations` 同时持久化到 `citations` 表（rank 为全局编号 1..N，`score=rrfScore`，快照 `document_name/page/heading_path/snippet(≤300字)`，`chunk_id` 外键 `ON DELETE SET NULL`）。仅包含回答文本中实际出现 `[n]` 的切片（`CitationRegistry.referencedIn(text)`），未引用任何编号时不下发也不落库。
+- **无 ready 文档兜底（FR-044）**：不构建 agent，用 `createUIMessageStream` 写入一条固定文本的助手消息并正常结束流；同样持久化该消息（无 citations）。检索工具返回空时由系统提示约束模型输出固定“未找到”文案；`CitationRegistry` 为空或回答未引用任何编号时不发 `data-citations`，并剥离最终文本中的 `[n]` 标记（保证无答案问题不产生引用）。
 - **持久化**：流结束后写入助手消息（内容、状态 `completed|interrupted|failed`、模型名、token 用量取自 LangChain `usage_metadata`）、citations 快照与 `conversation.updated_at`。
 - **会话**：首次不带 `conversationId` 时创建会话并写响应头 `X-Conversation-Id`（前端在自定义 `fetch` 中读取并写入路由状态）；续聊校验归属（非本人 404）。
 - **错误与中断**：`signal` 绑定请求中断并传给 `streamEvents`；错误映射为流内 error 部分；流结束根据是否 aborted 写 `completed | interrupted | failed`。
@@ -295,6 +295,13 @@ ORDER BY rrf DESC LIMIT $4;
 - 对话：AI Elements 的对话组件挂载在 `routes/chat`；消息、流式状态由 `useChat` 管理；工具调用部分（`tool-*`）用 AI Elements `Tool`/`Task` 组件渲染为“正在检索知识库：{query} / 命中 N 条”；引用来自流中的 `data-citations` 部分；持久化历史通过 `GET /api/conversations/:id` 加载后经 `useChat().setMessages` 注入（把 DB citations 转成同样的 `data-citations` 消息部分，保证刷新后引用样式一致）。
 - 会话历史（US4 落地）：`modules/conversations/{dto,service,routes}.ts` 提供列表/详情/重命名/删除，全部按 `userId` 过滤、非本人 404；重命名不改变 `updatedAt`（保持最近对话排序）；`ChatSidebar` 复用 `['conversations']` 查询并内嵌重命名对话框与删除确认框，同时提供移动端“历史”下拉；`/chat/:conversationId?` 为可选参数路由，路由变化时重置消息并加载详情，新建会话拿到 `X-Conversation-Id` 后 `navigate(..., { replace: true })` 同步地址栏；流结束后失效列表与详情缓存。
 - 流式样式细节：`Response` 组件渲染 Markdown 与代码块；生成中显示 `Loader`；失败消息显示重试按钮。
+
+### 评测与检索调试（US5 落地）
+
+- `eval/golden.jsonl`：39 题（33 有答案 + 6 无答案），基于知识库「测试文档」中的《具体需求文档.pdf》（25 页，每页 1 切片）；有答案题含 `answer_keywords` 与 `expected_sources`（文档名 + 页码）。
+- `eval/run.ts`（根脚本 `pnpm eval`，用 Node 原生 TS 类型剥离直接运行，无额外依赖）：读取 `.env`/CLI 参数登录 → 按 kb 名解析知识库 → 每题调用 `/api/retrieval/search` 计算 hit rate@K / MRR，调用 `/api/chat` 解析 SSE 计算引用准确率（引用含期望来源）与无答案拒答率（明确未找到且 citations 为空；结束后删除临时会话）→ 与 `eval/baseline.json` 对比并输出报告；`--update-baseline` 写入基线，`--no-chat` 仅检索，`--limit`/`--only` 抽样，SC-003/SC-004 不达标时非零退出。
+- 质量修复（评测驱动）：citations 只下发/持久化回答实际标注 `[n]` 的切片（`CitationRegistry.referencedIn`），并收紧系统提示——工具返回空结果或资料与问题无关/不足时只回复固定“未找到”文案、不补充解释、不引用任何资料、不标注 `[n]`；首轮评测无答案拒答率 33.3%，调整后全部明确拒答且无引用。
+- 前端 `/retrieval`：查询框（⌘/Ctrl+Enter 提交）、复用 `KbMultiSelect`、TopK 选择、结果卡片展示序号、文档名、页码/标题路径、原文、`denseRank`、`sparseRank`、`rrfScore`；未选知识库或空查询在前端提示，API 返回 400。
 
 ## Configuration（环境变量）
 

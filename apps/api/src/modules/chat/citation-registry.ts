@@ -47,4 +47,15 @@ export class CitationRegistry {
   get citations(): CitationSnapshot[] {
     return [...this.ordered];
   }
+
+  /** Citations whose `[n]` marker actually appears in the final answer text. */
+  referencedIn(text: string): CitationSnapshot[] {
+    if (this.ordered.length === 0) return [];
+    const ranks = new Set<number>();
+    for (const match of text.matchAll(/\[(\d+)\]/g)) {
+      ranks.add(Number(match[1]));
+    }
+    if (ranks.size === 0) return [];
+    return this.ordered.filter((snapshot) => ranks.has(snapshot.rank));
+  }
 }

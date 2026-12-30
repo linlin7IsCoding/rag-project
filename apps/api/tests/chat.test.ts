@@ -223,13 +223,16 @@ describe('US3 chat streaming', () => {
     expect(citationsChunk).toBeTruthy();
     const streamedCitations = (citationsChunk!.data as { citations: Array<Record<string, unknown>> })
       .citations;
-    expect(streamedCitations).toHaveLength(2);
+    // Only the chunk actually cited as [1] in the answer is exposed as a citation.
+    expect(streamedCitations).toHaveLength(1);
     expect(streamedCitations[0]).toMatchObject({
       rank: 1,
       documentName: '生物.pdf',
+      page: 3,
+      headingPath: null,
       score: expect.any(Number),
     });
-    expect(streamedCitations.map((c) => c.rank)).toEqual([1, 2]);
+    expect(streamedCitations.map((c) => c.rank)).toEqual([1]);
 
     // finish chunk comes after citations
     const finishIndex = streamChunks.findIndex((chunk) => chunk.type === 'finish');
@@ -266,16 +269,53 @@ describe('US3 chat streaming', () => {
       .from(citations)
       .where(sql`${citations.messageId} = ${assistant.id}`)
       .orderBy(citations.rank);
-    expect(citationRows).toHaveLength(2);
-    expect(citationRows.map((row) => row.rank)).toEqual([1, 2]);
-    const photoCitation = citationRows.find((row) => row.snippet.includes('光合作用'))!;
-    expect(photoCitation).toMatchObject({
+    expect(citationRows).toHaveLength(1);
+    const cited = citationRows[0]!;
+    expect(cited).toMatchObject({
+      rank: 1,
       documentName: '生物.pdf',
-      page: 2,
-      headingPath: '第一章 > 1.1 光合作用',
+      page: 3,
+      headingPath: null,
     });
-    expect(photoCitation.chunkId).not.toBeNull();
-    expect(photoCitation.score).toBeGreaterThan(0);
+    expect(cited.snippet).toContain('量子力学');
+    expect(cited.chunkId).not.toBeNull();
+    expect(cited.score).toBeGreaterThan(0);
+  });
+
+  it('emits and persists no citations when the answer references no [n] markers', async () => {
+    const { user, token } = await createMember();
+    const { kb } = await seedKnowledgeBase(user.id, '知识库', {
+      filename: 'a.pdf',
+      status: 'ready',
+      chunks: [{ content: '光合作用是植物将光能转化为化学能的过程', page: 1 }],
+    });
+
+    modelFactory = () =>
+      new ScriptedFakeChatModel({
+        steps: [
+          { toolCalls: [{ name: RETRIEVAL_TOOL_NAME, args: { query: '光合作用' } }] },
+          { text: '抱歉，知识库中没有可用信息。', chunkSize: 4 },
+        ],
+      });
+
+    const { res, chunks: streamChunks, conversationId } = await postChat(token, {
+      kbIds: [kb.id],
+      messages: uiMessages([{ role: 'user', text: '光合作用' }]),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(streamChunks.some((chunk) => chunk.type === 'tool-output-available')).toBe(true);
+    expect(streamChunks.some((chunk) => chunk.type === 'data-citations')).toBe(false);
+    expect(streamText(streamChunks)).toBe('抱歉，知识库中没有可用信息。');
+
+    const assistant = (
+      await app.db
+        .select()
+        .from(messages)
+        .where(sql`${messages.conversationId} = ${conversationId}`)
+        .orderBy(messages.createdAt)
+    ).at(-1)!;
+    expect(assistant.status).toBe('completed');
+    expect(await app.db.select().from(citations)).toHaveLength(0);
   });
 
   it('reuses existing conversation id and rejects conversations owned by others', async () => {
@@ -452,6 +492,10 @@ describe('US3 chat streaming', () => {
     expect([first.rank, second.rank, again.rank, third.rank]).toEqual([1, 2, 1, 3]);
     expect(registry.size).toBe(3);
     expect(first.snippet).toHaveLength(300);
+
+    expect(registry.referencedIn('没有引用').map((c) => c.rank)).toEqual([]);
+    expect(registry.referencedIn('先看 [2]，再看 [2] 和 [9]').map((c) => c.rank)).toEqual([2]);
+    expect(registry.referencedIn('[3] 与 [1]').map((c) => c.rank)).toEqual([1, 3]);
   });
 
   it('strips citation markers and produces no citations when the tool finds nothing', async () => {

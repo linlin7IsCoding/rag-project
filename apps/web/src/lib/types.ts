@@ -70,3 +70,15 @@ export interface ConversationMessage {
 export interface ConversationDetail extends ConversationSummary {
   messages: ConversationMessage[];
 }
+
+export interface RetrievalResult {
+  chunkId: string;
+  documentId: string;
+  documentName: string;
+  page: number | null;
+  headingPath: string | null;
+  content: string;
+  denseRank: number | null;
+  sparseRank: number | null;
+  rrfScore: number;
+}

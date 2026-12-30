@@ -99,9 +99,9 @@
 **Independent Test**: `/retrieval` 页面返回三路排名；`pnpm eval` 输出指标并与 `eval/baseline.json` 对比。
 **FR**: FR-034；SC-003、SC-004
 
-- [ ] **T046** [US5] `eval/golden.jsonl`：编写 ≥ 30 题黄金集（含问题、kb 名、标准答案要点、预期来源文档/页码或标题路径）+ ≥ 5 条无答案问题
-- [ ] **T047** [US5] `eval/run.ts`：对每道题调用检索调试接口与聊天接口（或检索+生成服务直调），计算 hit rate@K、MRR、引用准确率、无答案拒答率；与 `eval/baseline.json` 对比并输出报告；根脚本 `pnpm eval`
-- [ ] **T048** [P] [US5] 前端 `routes/retrieval/` 检索调试页：查询输入、知识库多选、结果卡片展示内容/文档名/位置/denseRank/sparseRank/rrfScore
+- [x] **T046** [US5] `eval/golden.jsonl`：编写 ≥ 30 题黄金集（含问题、kb 名、标准答案要点、预期来源文档/页码或标题路径）+ ≥ 5 条无答案问题（39 题：33 有答案 + 6 无答案，面向知识库「测试文档」中的《具体需求文档.pdf》25 页）
+- [x] **T047** [US5] `eval/run.ts`：对每道题调用检索调试接口与聊天接口（或检索+生成服务直调），计算 hit rate@K、MRR、引用准确率、无答案拒答率；与 `eval/baseline.json` 对比并输出报告；根脚本 `pnpm eval`（Node 原生运行，支持 `--no-chat`/`--limit`/`--update-baseline`，自动清理临时会话；配套修复：仅下发/持久化回答实际 `[n]` 引用的 citations，保证无答案不产生引用）
+- [x] **T048** [P] [US5] 前端 `routes/retrieval/` 检索调试页：查询输入、知识库多选、结果卡片展示内容/文档名/位置/denseRank/sparseRank/rrfScore（`/retrieval` 路由与顶部导航/对话侧栏入口；空查询与未选知识库前端提示，结果含命中数/耗时，loading/error/空结果状态）
 
 ## Phase 8: Polish & Cross-Cutting
 
@@ -110,7 +110,7 @@
 - [ ] **T051** [P] 前端体验：空状态、加载骨架、错误边界、移动端基本可用、a11y 基础（按钮 aria-label）
 - [ ] **T052** 生产 Dockerfile：`apps/api` 与 `apps/web`（多阶段构建，web 由 nginx 托管并反向代理 `/api`）；补全 `docker-compose.yml` 的 prod profile
 - [ ] **T053** 按 quickstart.md 做全流程人工验收，逐条核对 spec.md 的 SC-001 ~ SC-007 并记录结果
-- [ ] **T054** 跑通黄金集评测并写入 `eval/baseline.json`；如 SC-003/SC-004 不达标，调整切分/提示词/检索参数后重测
+- [x] **T054** 跑通黄金集评测并写入 `eval/baseline.json`；如 SC-003/SC-004 不达标，调整切分/提示词/检索参数后重测（首轮无答案拒答率 33.3%：收紧系统提示 + citations 仅保留回答实际引用的 `[n]`；复测 hit rate@6 100%、MRR 0.709、引用准确率 97.0%、无答案拒答率 100%，基线已写入；`pnpm eval` 退出码 0）
 - [ ] **T055** 最终 Constitution Check + `pnpm lint && pnpm typecheck && pnpm test` 全部通过；更新 spec 状态为 Implemented
 
 ---

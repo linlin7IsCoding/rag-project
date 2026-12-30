@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, LogOut, MessageSquare, ShieldCheck } from 'lucide-react';
+import { BookOpen, FlaskConical, LogOut, MessageSquare, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -62,6 +62,12 @@ export default function AppLayout() {
               <span className="inline-flex items-center gap-1.5">
                 <BookOpen className="size-4" />
                 知识库
+              </span>
+            </NavLink>
+            <NavLink to="/retrieval" className={navClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <FlaskConical className="size-4" />
+                检索调试
               </span>
             </NavLink>
             {user?.role === 'admin' && (

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
+  FlaskConical,
   History,
   LogOut,
   Menu,
@@ -296,6 +297,10 @@ export default function ChatSidebar({
           <BookOpen className="size-4" />
           知识库
         </NavLink>
+        <NavLink to="/retrieval" className={sideNavClass}>
+          <FlaskConical className="size-4" />
+          检索调试
+        </NavLink>
         {user?.role === 'admin' && (
           <NavLink to="/admin/users" className={sideNavClass}>
             <ShieldCheck className="size-4" />
@@ -464,6 +469,10 @@ export function MobileNavMenu() {
         <DropdownMenuItem onSelect={() => navigate('/kb')}>
           <BookOpen />
           知识库
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate('/retrieval')}>
+          <FlaskConical />
+          检索调试
         </DropdownMenuItem>
         {user?.role === 'admin' && (
           <DropdownMenuItem onSelect={() => navigate('/admin/users')}>

@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-30T15:26:02.867Z",
+  "topK": 6,
+  "counts": {
+    "answerable": 33,
+    "unanswerable": 6
+  },
+  "metrics": {
+    "hitRate": 1,
+    "mrr": 0.709090909090909,
+    "citationAccuracy": 0.9696969696969697,
+    "refusalRate": 1
+  }
+}

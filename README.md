@@ -30,7 +30,8 @@ eval/       黄金问答集与评测脚本（US5 阶段）
 - **US2 知识库与文档入库完成**（T021–T032）：知识库 CRUD（含文档数聚合）、PDF/DOCX 上传校验与去重（SHA-256）、pg-boss 异步入库 worker（解析 → 标题感知切分 → SiliconFlow BGE-M3 嵌入 → chunks 写入 + jieba 全文索引）、状态机与超时巡检、重试/重新处理/删除/下载接口、54 个后端测试、前端知识库列表页与详情页（拖拽上传、状态轮询、重试/删除/下载）。
 - **US3 对话与检索完成**（T033–T042）：混合检索（pgvector 稠密 top20 + jieba 全文 top20 + RRF 融合，`/api/retrieval/search` 调试接口）、LangChain v1 `createAgent` + `search_knowledge_base` 工具 + `ChatDeepSeek` 流式问答（`POST /api/chat`，AI SDK UI Message Stream）、引用注册表（按切片去重、全局编号）+ `data-citations` 下发 + 消息/引用快照/token 用量落库、无 ready 文档固定提示、无引用剥离 `[n]`、检索次数上限、中断/错误状态持久化；71 个后端测试；前端对话页（AI Elements 对话/消息/工具/来源组件、知识库多选、`useChat` 流式渲染、行内引用悬浮卡片与来源抽屉、停止生成/失败重试/自动滚动）。
 - **US4 会话历史管理完成**（T043–T045）：会话接口 `GET /api/conversations`（仅本人、按最近更新倒序）、`GET /api/conversations/:conversationId`（消息 + 引用快照）、`PATCH` 重命名、`DELETE`（级联清理；非本人一律 404）；79 个后端测试；前端会话侧栏（历史列表、新建对话、重命名对话框、删除确认、移动端“历史”下拉）、`/chat/:conversationId` 路由同步、历史消息经 `setMessages` 注入并复用 `data-citations` 引用渲染、续聊追加到同一会话、流结束后刷新侧栏与详情。
-- 下一步：US5 检索调试与质量回归（T046 起），见 tasks.md。
+- **US5 检索调试与质量回归完成**（T046–T048）：黄金集 `eval/golden.jsonl`（33 有答案 + 6 无答案，面向知识库「测试文档」的《具体需求文档.pdf》）、评测脚本 `eval/run.ts`（`pnpm eval`：hit rate@K、MRR、引用准确率、无答案拒答率，与 `eval/baseline.json` 对比，支持 `--no-chat`/`--limit`/`--only`/`--update-baseline`，自动清理临时会话）；修复引用口径（仅下发/持久化回答实际 `[n]` 引用的来源）并收紧系统提示（资料无关或不足时只回复固定“未找到”、不引用任何资料），使无答案问题不产生引用（SC-004）；前端「检索调试」页 `/retrieval`（查询 + 知识库多选 + TopK + 结果卡片展示原文与三路排名）及顶部导航/对话侧栏入口；80 个后端测试；黄金集实测（DeepSeek + BGE-M3）：hit rate@6 100%（33/33）、MRR 0.709、引用准确率 97.0%、无答案拒答率 100%（6/6），基线已写入 `eval/baseline.json`。
+- 下一步：Polish & Cross-Cutting（T049 起），见 tasks.md。
 
 ## 本地启动（摘要）
 
@@ -43,6 +44,17 @@ pnpm dev                  # API :3000 + 入库 worker + Web :5173
 ```
 
 详见 [quickstart.md](specs/001-rag-mvp/quickstart.md)。
+
+## 评测（US5）
+
+```bash
+pnpm eval                      # 全量检索 + 问答评测，与 eval/baseline.json 对比
+pnpm eval -- --no-chat         # 仅检索指标（hit rate@K / MRR），较快
+pnpm eval -- --limit 3         # 抽样前 3 题（不做阈值判定）
+pnpm eval -- --update-baseline # 将本次结果写入 eval/baseline.json
+```
+
+需要 API 正在运行（`pnpm dev`），且黄金集所需知识库（默认「测试文档」及《具体需求文档.pdf》）已入库就绪；账号默认读取 `.env` 的 `ADMIN_EMAIL` / `ADMIN_PASSWORD`。
 
 ## 质量门禁
 
