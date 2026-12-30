@@ -1,5 +1,6 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
@@ -11,7 +12,9 @@ import { env } from './config/env.js';
 import { AppError, ErrorCodes } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
 import dbPlugin from './plugins/db.js';
+import authRoutes from './modules/auth/routes.js';
 import healthRoutes from './modules/system/routes.js';
+import userRoutes from './modules/users/routes.js';
 
 export interface BuildAppOptions {
   databaseUrl?: string;
@@ -58,6 +61,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     origin: env.CORS_ORIGIN.split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+  });
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () =>
+      new AppError(ErrorCodes.TOO_MANY_REQUESTS, '请求过于频繁，请稍后再试', 429),
   });
 
   await app.register(dbPlugin, { url: options.databaseUrl ?? env.DATABASE_URL });
@@ -113,6 +121,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await app.register(healthRoutes, { prefix: '/api' });
+  await app.register(authRoutes, { prefix: '/api' });
+  await app.register(userRoutes, { prefix: '/api/users' });
 
   return app;
 }

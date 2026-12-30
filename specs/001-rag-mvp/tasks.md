@@ -18,7 +18,7 @@
 - [x] **T002** [P] 编写 `docker-compose.yml`：`db` 服务使用 `pgvector/pgvector:pg17` 镜像，端口 5432、健康检查、具名卷；预留 `profiles: [prod]` 的 api/web 服务定义（T054 完成）
 - [x] **T003** [P] 编写 `.env.example`，包含 plan.md「Configuration」表格中的全部变量与注释
 - [x] **T004** [P] 脚手架 `apps/api`：package.json、tsconfig、`tsx watch` 开发脚本、vitest 配置
-- [ ] **T005** [P] 脚手架 `apps/web`：Vite + React + TS、Tailwind、shadcn/ui 初始化、AI Elements 组件安装（`conversation`/`message`/`prompt-input`/`response`/`sources`/`inline-citation`/`loader`）、react-router、TanStack Query、zustand、sonner；`vite.config.ts` 代理 `/api` → `http://localhost:3000`
+- [x] **T005** 脚手架 `apps/web`：Vite + React + TS、Tailwind、shadcn/ui（radix-nova 预设）初始化与基础组件（button/input/label/card/badge/table/dialog/select/alert-dialog/separator/skeleton）、react-router、TanStack Query、zustand、sonner、`vite.config.ts` 代理 `/api` → `http://localhost:3000`（AI Elements 组件安装并入 T040 执行）
 
 ## Phase 2: Foundational（阻塞所有用户故事）
 
@@ -41,11 +41,11 @@
 **Independent Test**: seed admin 登录 → `/auth/me` 成功；错误密码 401；admin 创建 member → member 登录成功、访问 `/users` 403；停用 member → 旧 token 被拒。
 **FR**: FR-001 ~ FR-006
 
-- [ ] **T016** `modules/auth/routes.ts`：`POST /api/auth/login`（Zod 校验、Argon2 校验、统一 401、`@fastify/rate-limit` 10/min/IP、签发 JWT）与 `GET /api/auth/me`
-- [ ] **T017** `modules/users/routes.ts`：`GET /api/users`、`POST /api/users`、`PATCH /api/users/:userId`（姓名/角色/停用/重启用/重置密码；禁止停用自己或最后一个 admin）；全部要求 admin
-- [ ] **T018** [P] [US1] API 测试 `tests/auth.test.ts`、`tests/users.test.ts`：覆盖 spec US1 全部 6 条验收场景与 FR-001~006
-- [ ] **T019** [US1] 前端：`stores/auth.ts`、`lib/api.ts`（Bearer 注入、401 清登录态跳转、错误解析）、`routes/login/` 登录页、`ProtectedRoute` 与 `AdminRoute` 守卫、布局壳（顶栏导航 + 退出登录）
-- [ ] **T020** [US1] `routes/admin/users/` 用户管理页：列表、创建、停用/启用、改角色、重置密码
+- [x] **T016** `modules/auth/routes.ts`：`POST /api/auth/login`（Zod 校验、Argon2 校验、统一 401、`@fastify/rate-limit` 10/min/IP、签发 JWT）与 `GET /api/auth/me`
+- [x] **T017** `modules/users/routes.ts`：`GET /api/users`、`POST /api/users`、`PATCH /api/users/:userId`（姓名/角色/停用/重启用/重置密码；禁止停用自己或最后一个 admin）；全部要求 admin
+- [x] **T018** [P] [US1] API 测试 `tests/auth.test.ts`、`tests/users.test.ts`：覆盖 spec US1 全部 6 条验收场景与 FR-001~006
+- [x] **T019** [US1] 前端：`stores/auth.ts`、`lib/api.ts`（Bearer 注入、401 清登录态跳转、错误解析）、`routes/login/` 登录页、`ProtectedRoute` 与 `AdminRoute` 守卫、布局壳（顶栏导航 + 退出登录）
+- [x] **T020** [US1] `routes/admin/users/` 用户管理页：列表、创建、停用/启用、改角色、重置密码
 
 ## Phase 4: US2 - 知识库与文档入库 (P1) 🎯 MVP
 

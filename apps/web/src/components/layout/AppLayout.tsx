@@ -1,0 +1,79 @@
+import { useQuery } from '@tanstack/react-query';
+import { BookOpen, LogOut, ShieldCheck } from 'lucide-react';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { authApi } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth';
+
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  `rounded-md px-3 py-1.5 text-sm transition-colors ${
+    isActive ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
+  }`;
+
+export default function AppLayout() {
+  const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const setUser = useAuthStore((s) => s.setUser);
+  const logout = useAuthStore((s) => s.logout);
+  const navigate = useNavigate();
+
+  const me = useQuery({
+    queryKey: ['auth', 'me'],
+    queryFn: authApi.me,
+    enabled: Boolean(token),
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (me.data) setUser(me.data);
+  }, [me.data, setUser]);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <div className="flex min-h-full flex-col bg-background">
+      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-6 px-4">
+          <span className="text-sm font-semibold tracking-tight">RAG 知识库</span>
+          <nav className="flex items-center gap-1">
+            <NavLink to="/kb" className={navClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen className="size-4" />
+                知识库
+              </span>
+            </NavLink>
+            {user?.role === 'admin' && (
+              <NavLink to="/admin/users" className={navClass}>
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="size-4" />
+                  用户管理
+                </span>
+              </NavLink>
+            )}
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            {user && (
+              <span className="text-sm text-muted-foreground">
+                {user.name}
+                <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs">
+                  {user.role === 'admin' ? '管理员' : '成员'}
+                </span>
+              </span>
+            )}
+            <Button variant="ghost" size="sm" onClick={handleLogout}>
+              <LogOut className="size-4" />
+              退出
+            </Button>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

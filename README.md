@@ -25,8 +25,9 @@ eval/       黄金问答集与评测脚本（US5 阶段）
 
 ## 当前进度
 
-- **M1 初始化完成**（tasks T001–T004、T006–T015）：workspace、docker-compose（pgvector）、Fastify 骨架与统一错误响应、`/api/health`、Drizzle schema 与迁移（HNSW/GIN 索引）、种子管理员、JWT 鉴权插件、测试设施、Vite + React + Tailwind 前端骨架。
-- 下一步：US1 登录与用户管理（T016 起），见 tasks.md。
+- **M1 初始化完成**（tasks T001–T015）：workspace、docker-compose（pgvector）、Fastify 骨架与统一错误响应、`/api/health`、Drizzle schema 与迁移（HNSW/GIN 索引）、种子管理员、JWT 鉴权插件、测试设施、Vite + React + Tailwind 前端骨架。
+- **US1 登录与用户管理完成**（T016–T020）：登录/`/auth/me`/登录限流、管理员用户管理接口、13 个接口测试、前端登录页与路由守卫、用户管理页（新建/停用启用/改角色/重置密码）。
+- 下一步：US2 知识库与文档入库（T021 起），见 tasks.md。
 
 ## 本地启动（摘要）
 
