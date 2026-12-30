@@ -171,7 +171,7 @@ export const documentsApi = {
 
 export interface RetrievalSearchInput {
   query: string;
-  kbIds: string[];
+  kbIds?: string[];
   topK?: number;
 }
 

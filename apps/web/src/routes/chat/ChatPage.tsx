@@ -1,7 +1,8 @@
 import { useChat } from '@ai-sdk/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Database } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
@@ -26,7 +27,6 @@ import { conversationMessageToUIMessage } from '@/lib/chat';
 import { useAuthStore } from '@/stores/auth';
 import ChatMessage from './ChatMessage';
 import ChatSidebar, { MobileHistoryMenu, MobileNavMenu } from './ChatSidebar';
-import KbMultiSelect from './KbMultiSelect';
 
 export default function ChatPage() {
   const params = useParams();
@@ -34,19 +34,14 @@ export default function ChatPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [selectedKbIds, setSelectedKbIds] = useState<string[]>([]);
-  const selectedKbIdsRef = useRef(selectedKbIds);
   const conversationIdRef = useRef<string | null>(routeConversationId);
   const appliedConversationRef = useRef<string | null>(null);
   const handledMissingRef = useRef<string | null>(null);
   const wasBusyRef = useRef(false);
 
-  useEffect(() => {
-    selectedKbIdsRef.current = selectedKbIds;
-  }, [selectedKbIds]);
-
   const kbsQuery = useQuery({ queryKey: ['knowledge-bases'], queryFn: kbApi.list });
   const kbs = kbsQuery.data ?? [];
+  const readyTotal = kbs.reduce((sum, kb) => sum + kb.readyDocumentCount, 0);
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations'],
@@ -105,7 +100,6 @@ export default function ChatPage() {
           body: {
             id,
             conversationId: conversationIdRef.current,
-            kbIds: selectedKbIdsRef.current,
             messages: messages.map((message) => ({
               ...message,
               parts: message.parts.filter((part) => part.type === 'text'),
@@ -219,14 +213,8 @@ export default function ChatPage() {
     if (!text) throw new Error('empty-message');
     if (isBusy) throw new Error('busy');
     if (historyLoading) throw new Error('loading');
-    const selected = kbs.filter((kb) => selectedKbIds.includes(kb.id));
-    if (selected.length === 0) {
-      toast.error('请先选择至少一个知识库');
-      throw new Error('no-kb');
-    }
-    const readyTotal = selected.reduce((sum, kb) => sum + kb.readyDocumentCount, 0);
-    if (readyTotal === 0) {
-      toast.error('所选知识库中没有已就绪的文档，请先在知识库页面上传并等待处理完成');
+    if (kbsQuery.data && readyTotal === 0) {
+      toast.error('知识库中还没有已就绪的文档，请先在知识库页面上传或同步并等待处理完成');
       throw new Error('no-ready');
     }
     void sendMessage({ text });
@@ -287,7 +275,7 @@ export default function ChatPage() {
                         有什么可以帮你？
                       </h2>
                       <p className="text-sm leading-6 text-ink-soft">
-                        先在下方选择知识库，再输入你的问题，回答会标注可追溯的引用来源
+                        直接输入你的问题，将自动检索全部知识库（文档与代码），回答会标注可追溯的引用来源
                       </p>
                     </div>
                   </div>
@@ -335,12 +323,12 @@ export default function ChatPage() {
               </PromptInputBody>
               <PromptInputFooter className="justify-between gap-2 px-2.5 pb-2.5 pt-0.5">
                 <PromptInputTools>
-                  <KbMultiSelect
-                    kbs={kbs}
-                    selectedIds={selectedKbIds}
-                    onChange={setSelectedKbIds}
-                    loading={kbsQuery.isPending}
-                  />
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] text-ink-soft">
+                    <Database className="size-3.5" />
+                    {kbsQuery.isPending
+                      ? '全部知识库'
+                      : `全部知识库 · ${kbs.length} 个库 · ${readyTotal} 项就绪`}
+                  </span>
                 </PromptInputTools>
                 <PromptInputSubmit
                   status={status}
@@ -351,7 +339,7 @@ export default function ChatPage() {
             </PromptInput>
 
             <p className="mt-2 text-center text-[11px] text-ink-faint">
-              回答基于所选知识库的检索结果生成，请核对引用来源
+              回答基于全部知识库的检索结果生成，请核对引用来源
             </p>
           </div>
         </main>

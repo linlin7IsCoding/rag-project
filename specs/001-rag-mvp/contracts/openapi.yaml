@@ -417,7 +417,8 @@ paths:
       summary: 流式问答（AI SDK UI Message Stream）
       description: |
         请求体沿用 Vercel AI SDK `useChat` 的默认传输格式：
-        `{ "id": "<chat id>", "messages": UIMessage[], "conversationId"?: "<uuid>", "kbIds": ["<uuid>", ...] }`。
+        `{ "id": "<chat id>", "messages": UIMessage[], "conversationId"?: "<uuid>", "kbIds"?: ["<uuid>", ...] }`。
+        `kbIds` 省略或为空数组时默认检索全部知识库；显式传入时仅检索指定知识库。
 
         服务端取最后一条用户消息文本作为问题（空或 > 2000 字 → 400）；由 LangChain agent（createAgent）通过检索工具
         search_knowledge_base 自行调用 0~N 次混合检索（默认上限 2 次）并流式生成回答。
@@ -425,7 +426,7 @@ paths:
           `data-citations` 自定义数据部分（引用快照数组，rank 对应回答中的 [n]）、错误部分等）。
         - 响应头 `X-Conversation-Id` 返回所在会话 ID（新会话时为新建的 ID）。
         - 未提供 conversationId 时自动新建会话，标题取问题前 30 字。
-        - 所选知识库无 ready 文档：不构建 agent，流式返回固定提示且无 citations。
+        - 全部（或所选）知识库无 ready 文档：不构建 agent，流式返回固定提示且无 citations。
         - 工具检索为空：回答为明确的“未找到”提示、无 citations，文本中的 [n] 引用标记被剥离。
         - 客户端断开会中止 agent 与上游生成，已生成内容以 interrupted 状态保存。
       requestBody:
@@ -434,14 +435,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [messages, kbIds]
+              required: [messages]
               properties:
                 id: { type: string, description: AI SDK chat id }
                 conversationId: { type: string, format: uuid, nullable: true }
                 kbIds:
                   type: array
                   items: { type: string, format: uuid }
-                  description: 至少选择一个知识库
+                  description: 可选；省略或为空数组时检索全部知识库
                 messages:
                   type: array
                   description: AI SDK UIMessage 数组（含历史）
@@ -468,13 +469,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [query, kbIds]
+              required: [query]
               properties:
                 query: { type: string, minLength: 1, maxLength: 2000 }
                 kbIds:
                   type: array
-                  minItems: 1
                   items: { type: string, format: uuid }
+                  description: 可选；省略或为空数组时检索全部知识库
                 topK: { type: integer, minimum: 1, maximum: 10, default: 6 }
       responses:
         '200':

@@ -125,7 +125,7 @@ describe('US3 chat streaming', () => {
 
   async function postChat(
     token: string,
-    body: { kbIds: string[]; messages: unknown[]; conversationId?: string | null },
+    body: { kbIds?: string[]; messages: unknown[]; conversationId?: string | null },
   ) {
     const res = await app.inject({
       method: 'POST',
@@ -152,11 +152,13 @@ describe('US3 chat streaming', () => {
     });
     expect(unauthenticated.statusCode).toBe(401);
 
-    const noKb = await postChat(token, {
-      kbIds: [],
+    // Omitting kbIds (or passing an empty list) is valid and defaults to all knowledge bases;
+    // with none present it falls back to the fixed notice instead of a 400.
+    const defaultScope = await postChat(token, {
       messages: uiMessages([{ role: 'user', text: '你好' }]),
     });
-    expect(noKb.res.statusCode).toBe(400);
+    expect(defaultScope.res.statusCode).toBe(200);
+    expect(streamText(defaultScope.chunks)).toBe(NOT_FOUND_MESSAGE);
 
     const empty = await postChat(token, {
       kbIds: [kbId],
@@ -280,6 +282,62 @@ describe('US3 chat streaming', () => {
     expect(cited.snippet).toContain('量子力学');
     expect(cited.chunkId).not.toBeNull();
     expect(cited.score).toBeGreaterThan(0);
+  });
+
+  it('defaults to searching all knowledge bases when kbIds is omitted or empty', async () => {
+    const { user, token } = await createMember();
+    const { kb: kb1 } = await seedKnowledgeBase(user.id, '文档库一', {
+      filename: 'a.pdf',
+      status: 'ready',
+      chunks: [{ content: '光合作用是植物将光能转化为化学能的过程' }],
+    });
+    await seedKnowledgeBase(user.id, '文档库二', {
+      filename: 'b.pdf',
+      status: 'ready',
+      chunks: [{ content: '线粒体是真核细胞进行有氧呼吸的主要场所' }],
+    });
+
+    const bodies = [
+      { messages: uiMessages([{ role: 'user', text: '有氧呼吸在哪里进行' }]) },
+      { kbIds: [], messages: uiMessages([{ role: 'user', text: '有氧呼吸在哪里进行' }]) },
+    ];
+    for (const body of bodies) {
+      modelFactory = () =>
+        new ScriptedFakeChatModel({
+          steps: [
+            { toolCalls: [{ name: RETRIEVAL_TOOL_NAME, args: { query: '有氧呼吸' } }] },
+            { text: '线粒体是有氧呼吸的主要场所 [1]' },
+          ],
+        });
+      const { res, chunks: streamChunks } = await postChat(token, body);
+      expect(res.statusCode).toBe(200);
+      const toolOutput = String(
+        streamChunks.find((chunk) => chunk.type === 'tool-output-available')?.output,
+      );
+      expect(toolOutput).toContain('共命中 2 条');
+      expect(toolOutput).toContain('a.pdf');
+      expect(toolOutput).toContain('b.pdf');
+      expect(streamChunks.some((chunk) => chunk.type === 'data-citations')).toBe(true);
+    }
+
+    // Explicit kbIds still narrows retrieval to the requested knowledge base only.
+    modelFactory = () =>
+      new ScriptedFakeChatModel({
+        steps: [
+          { toolCalls: [{ name: RETRIEVAL_TOOL_NAME, args: { query: '有氧呼吸' } }] },
+          { text: '线粒体是有氧呼吸的主要场所 [1]' },
+        ],
+      });
+    const scoped = await postChat(token, {
+      kbIds: [kb1.id],
+      messages: uiMessages([{ role: 'user', text: '有氧呼吸在哪里进行' }]),
+    });
+    const scopedOutput = String(
+      scoped.chunks.find((chunk) => chunk.type === 'tool-output-available')?.output,
+    );
+    expect(scopedOutput).toContain('共命中 1 条');
+    expect(scopedOutput).toContain('a.pdf');
+    expect(scopedOutput).not.toContain('b.pdf');
   });
 
   it('emits and persists no citations when the answer references no [n] markers', async () => {

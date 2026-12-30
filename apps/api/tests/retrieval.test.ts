@@ -105,9 +105,10 @@ describe('US3 retrieval search', () => {
     await createUser(app, { email: 'member@example.com' });
     const token = await loginToken('member@example.com', 'Password123!');
 
-    expect((await search(token, { query: '你好', kbIds: [] })).statusCode).toBe(400);
     expect((await search(token, { query: '   ', kbIds: [randomUUID()] })).statusCode).toBe(400);
     expect((await search(token, { query: '你好', kbIds: ['not-a-uuid'] })).statusCode).toBe(400);
+    expect((await search(token, { query: '你好', kbIds: [] })).statusCode).toBe(200);
+    expect((await search(token, { query: '你好' })).statusCode).toBe(200);
     expect(
       (await search(token, { query: '你好', kbIds: [randomUUID()], topK: 11 })).statusCode,
     ).toBe(400);
@@ -205,6 +206,26 @@ describe('US3 retrieval search', () => {
     expect(results).toHaveLength(2);
     expect(results.every((r) => r.documentName === 'a.pdf')).toBe(true);
     expect(results.some((r) => r.documentName === 'c.pdf')).toBe(false);
+  });
+
+  it('searches all knowledge bases when kbIds is omitted or empty', async () => {
+    const user = await createUser(app, { email: 'u@example.com' });
+    const token = await loginToken('u@example.com', user.password);
+    const kb1 = await createKb('知识库一', user.id);
+    const kb2 = await createKb('知识库二', user.id);
+
+    await addDocument(kb1.id, user.id, 'a.pdf', 'ready', [{ content: '跨库检索测试内容甲' }]);
+    await addDocument(kb2.id, user.id, 'b.pdf', 'ready', [{ content: '跨库检索测试内容乙' }]);
+
+    for (const payload of [
+      { query: '跨库检索测试内容', topK: 5 },
+      { query: '跨库检索测试内容', kbIds: [], topK: 5 },
+    ]) {
+      const res = await search(token, payload);
+      expect(res.statusCode).toBe(200);
+      const { results } = res.json() as { results: Array<{ documentName: string }> };
+      expect(results.map((r) => r.documentName).sort()).toEqual(['a.pdf', 'b.pdf']);
+    }
   });
 
   it('returns an empty list when no ready documents exist in the selected knowledge bases', async () => {

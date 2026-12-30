@@ -101,7 +101,7 @@ export function createRetrievalTool(deps: RetrievalToolDeps) {
     {
       name: RETRIEVAL_TOOL_NAME,
       description:
-        '在所选知识库（文档与代码）中检索与问题相关的片段。返回按相关度排序的编号片段（[1]、[2]…），代码片段带“路径:起止行 · 类型 符号名”来源；回答时必须依据这些片段并用相同编号标注引用。',
+        '在知识库（文档与代码）中检索与问题相关的片段。返回按相关度排序的编号片段（[1]、[2]…），代码片段带“路径:起止行 · 类型 符号名”来源；回答时必须依据这些片段并用相同编号标注引用。',
       schema: z.object({
         query: z
           .string()

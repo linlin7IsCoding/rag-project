@@ -13,7 +13,7 @@ export interface ChatRoutesOptions {
 const chatBodySchema = z.object({
   id: z.string().optional(),
   conversationId: z.uuid().nullable().optional(),
-  kbIds: z.array(z.uuid()).min(1),
+  kbIds: z.array(z.uuid()).optional(),
   messages: z
     .array(
       z.looseObject({

@@ -56,6 +56,16 @@ async function attachRepositories(
   });
 }
 
+/** 显式指定知识库时按指定范围检索；省略或为空时默认检索全部知识库。 */
+export async function resolveKnowledgeBaseIds(
+  db: Database,
+  kbIds?: string[],
+): Promise<string[]> {
+  if (kbIds && kbIds.length > 0) return [...new Set(kbIds)];
+  const rows = await db.select({ id: knowledgeBases.id }).from(knowledgeBases);
+  return rows.map((row) => row.id);
+}
+
 export async function listKnowledgeBases(db: Database): Promise<KnowledgeBaseRowWithCounts[]> {
   const rows = await db
     .select(countsSelection)

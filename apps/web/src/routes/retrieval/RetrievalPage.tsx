@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { FileCode2, FileText, Loader2, Search } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { Database, FileCode2, FileText, Loader2, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -14,10 +14,9 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { ApiError, kbApi, retrievalApi } from '@/lib/api';
+import { ApiError, retrievalApi } from '@/lib/api';
 import { formatCitationLocation } from '@/lib/chat';
 import type { RetrievalResult } from '@/lib/types';
-import KbMultiSelect from '@/routes/chat/KbMultiSelect';
 
 const TOP_K_OPTIONS = [3, 5, 6, 8, 10];
 
@@ -80,14 +79,10 @@ function ResultCard({ rank, result }: { rank: number; result: RetrievalResult })
 
 export default function RetrievalPage() {
   const [query, setQuery] = useState('');
-  const [selectedKbIds, setSelectedKbIds] = useState<string[]>([]);
   const [topK, setTopK] = useState(6);
 
-  const kbsQuery = useQuery({ queryKey: ['knowledge-bases'], queryFn: kbApi.list });
-  const kbs = kbsQuery.data ?? [];
-
   const searchMutation = useMutation({
-    mutationFn: async (input: { query: string; kbIds: string[]; topK: number }) => {
+    mutationFn: async (input: { query: string; topK: number }) => {
       const startedAt = performance.now();
       const { results } = await retrievalApi.search(input);
       return { results, elapsedMs: Math.round(performance.now() - startedAt), query: input.query };
@@ -104,11 +99,7 @@ export default function RetrievalPage() {
       toast.error('请输入查询内容');
       return;
     }
-    if (selectedKbIds.length === 0) {
-      toast.error('请至少选择一个知识库');
-      return;
-    }
-    searchMutation.mutate({ query: trimmed, kbIds: selectedKbIds, topK });
+    searchMutation.mutate({ query: trimmed, topK });
   };
 
   const data = searchMutation.data;
@@ -122,7 +113,7 @@ export default function RetrievalPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight">检索调试</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          输入查询，查看混合检索（向量 + 关键词 + RRF 融合）命中的切片与三路排名
+          输入查询，在全部知识库中查看混合检索（向量 + 关键词 + RRF 融合）命中的切片与三路排名
         </p>
       </div>
 
@@ -144,12 +135,10 @@ export default function RetrievalPage() {
               }}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <KbMultiSelect
-                kbs={kbs}
-                selectedIds={selectedKbIds}
-                onChange={setSelectedKbIds}
-                loading={kbsQuery.isPending}
-              />
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground">
+                <Database className="size-3.5" />
+                全部知识库
+              </span>
               <Select value={String(topK)} onValueChange={(value) => setTopK(Number(value))}>
                 <SelectTrigger className="w-[108px]" aria-label="返回数量">
                   <SelectValue />
@@ -226,7 +215,7 @@ export default function RetrievalPage() {
           {data.results.length === 0 ? (
             <Card className="border-dashed">
               <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                未命中任何切片，请确认所选知识库包含已就绪的文档
+                未命中任何切片，请确认知识库包含已就绪的文档
               </CardContent>
             </Card>
           ) : (
@@ -245,7 +234,7 @@ export default function RetrievalPage() {
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
             <Search className="size-8 opacity-40" />
-            <p>输入查询并选择知识库后点击「检索」，即可查看命中切片与三路排名。</p>
+            <p>输入查询后点击「检索」，即可在全部知识库中查看命中切片与三路排名。</p>
           </CardContent>
         </Card>
       )}

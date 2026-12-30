@@ -11,8 +11,8 @@
 - **文档知识库**：PDF / DOCX 上传（扩展名 + MIME + 魔数校验、50MB 上限、SHA-256 同库去重）→ 异步入库（解析 → 标题感知切片 → BGE-M3 嵌入）→ pg-boss 状态机（`pending → processing → ready / failed`）→ 重新处理、下载、删除。
 - **代码知识库（GitHub 仓库）**：只需仓库地址与可选分支/提交；后台任务解析 commit、流式拉取 tarball 快照（限额 + 路径穿越防护，不落盘），按 `sha256(path + 内容)` 做**增量同步**（未变文件不重新嵌入，删除/新增/修改精确同步）；`web-tree-sitter`（WASM）解析 TS / TSX / JS / JSX / Python，按函数 / 类 / 方法 / 模块切块并落库**符号表**与**相对 import 解析**（解析失败自动降级按行窗口切分）。
 - **混合检索与代码感知排序**：pgvector 稠密 top20 + 关键词 sparse top20（jieba + 标识符驼峰/下划线/数字拆分写入 `tsvector`）+ RRF(k=60)；代码知识库额外把查询中的**符号名精确命中**作为 3× 权重信号参与融合，解决测试文件/大文件在纯向量与词频上压过源码定义的问题。检索结果返回 `sourceType / startLine / endLine / language / symbolName / symbolKind`。
-- **跨文件问答 Agent**：LangChain.js v1 `createAgent` + DeepSeek 流式输出；选中文档知识库时注册 `search_knowledge_base`，所选知识库含已就绪代码文件时额外注册 `read_code_file`（按行读取 / 大纲 / 截断 / 多库歧义候选）与 `find_code_references`（`code_symbols` 精确查定义 + 词边界查使用位置并附 ±2 行上下文），共享 `AGENT_MAX_CODE_READS` 预算；只有回答中实际出现的 `[n]` 才会下发和落库引用。
-- **对话与引用**：流式回答（AI SDK UI Message Stream）、行内 `[n]` 悬浮卡片、来源面板、引用详情弹窗；引用快照落库并可随会话历史恢复；无答案时明确回复“未在所选知识库中找到相关内容”且不产生引用。
+- **跨文件问答 Agent**：LangChain.js v1 `createAgent` + DeepSeek 流式输出；默认检索**全部知识库**（无需手动选择，接口仍保留可选 `kbIds` 用于定向检索与离线评测），注册 `search_knowledge_base`，知识库含已就绪代码文件时额外注册 `read_code_file`（按行读取 / 大纲 / 截断 / 多库歧义候选）与 `find_code_references`（`code_symbols` 精确查定义 + 词边界查使用位置并附 ±2 行上下文），共享 `AGENT_MAX_CODE_READS` 预算；只有回答中实际出现的 `[n]` 才会下发和落库引用。
+- **对话与引用**：流式回答（AI SDK UI Message Stream）、行内 `[n]` 悬浮卡片、来源面板、引用详情弹窗；引用快照落库并可随会话历史恢复；无答案时明确回复“未在知识库中找到相关内容”且不产生引用。
 - **会话与账号**：会话列表 / 重命名 / 删除 / 续聊；JWT 登录、管理员创建/停用用户、改角色、重置密码、登录限流。
 - **检索调试与黄金集评测**：`/retrieval` 页面展示命中切片原文与三路排名；`eval/run.ts` 支持文档与代码两套黄金集，计算命中率 / MRR / 引用准确率 / 无答案拒答率 / 跨文件题通过率，并与基线对比、阈值不达标时非零退出。
 
@@ -33,7 +33,7 @@
 | 检索 / 嵌入 | PostgreSQL 17 + pgvector（HNSW）+ `tsvector` / GIN、RRF(k=60)、SiliconFlow `BAAI/bge-m3`（1024 维）、jieba 中文分词 |
 | 代码解析 | `web-tree-sitter@0.20.8` + `tree-sitter-wasms`（TS/TSX/JS/JSX/Python）、`tar-stream` + `node:zlib` 流式解压 |
 | 前端 | React 19、Vite、TypeScript、Tailwind CSS v4、shadcn/ui、Vercel AI SDK UI、AI Elements、TanStack Query、zustand、react-router |
-| 测试 / 部署 | Vitest（16 个文件 118 个后端用例，Fake Embedding / Fake LLM / 注入假 GitHub client，不访问外网）、Docker Compose + nginx（SSE 关闭缓冲） |
+| 测试 / 部署 | Vitest（16 个文件 120 个后端用例，Fake Embedding / Fake LLM / 注入假 GitHub client，不访问外网）、Docker Compose + nginx（SSE 关闭缓冲） |
 
 ## 架构概览
 
@@ -125,7 +125,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - **M1 初始化**（T001–T015）：workspace、docker-compose（pgvector）、Fastify 骨架与统一错误响应、`/api/health`、Drizzle schema 与迁移（HNSW/GIN）、种子管理员、JWT 鉴权、测试设施、Vite + React + Tailwind 前端骨架。
 - **US1 登录与用户管理**（T016–T020）：登录 / `/auth/me` / 登录限流、管理员用户管理接口、前端登录页与路由守卫、用户管理页。
 - **US2 知识库与文档入库**（T021–T032）：知识库 CRUD（含计数聚合）、PDF/DOCX 上传校验与去重、pg-boss 异步入库 worker（解析 → 标题感知切分 → BGE-M3 嵌入 → chunks + jieba 全文索引）、状态机与超时巡检、重试/重新处理/删除/下载、前端知识库列表与详情页。
-- **US3 对话与检索**（T033–T042）：混合检索（pgvector top20 + jieba 全文 top20 + RRF）、LangChain v1 `createAgent` + `search_knowledge_base` + `ChatDeepSeek` 流式问答、引用注册表 + `data-citations` + 消息/引用/token 落库、无 ready 文档固定提示、无引用剥离 `[n]`、检索次数上限；前端对话页（AI Elements 对话/工具/来源组件、知识库多选、行内引用与来源面板、停止生成/失败重试/自动滚动）。
+- **US3 对话与检索**（T033–T042）：混合检索（pgvector top20 + jieba 全文 top20 + RRF）、LangChain v1 `createAgent` + `search_knowledge_base` + `ChatDeepSeek` 流式问答、引用注册表 + `data-citations` + 消息/引用/token 落库、无 ready 文档固定提示、无引用剥离 `[n]`、检索次数上限；前端对话页（AI Elements 对话/工具/来源组件、行内引用与来源面板、停止生成/失败重试/自动滚动）；后续改造为默认检索全部知识库，移除手动选择器。
 - **US4 会话历史**（T043–T045）：会话列表/详情/重命名/删除（仅本人、按最近更新倒序）、历史消息经 `data-citations` 恢复引用渲染、续聊追加、移动端历史入口。
 - **US5 检索调试与质量回归**（T046–T048）：文档黄金集（33 + 6 题）与 `eval/run.ts`；修复引用口径（仅实际 `[n]`）与收紧无答案提示；前端 `/retrieval` 检索调试页；基线实测 hit 100% → 当前回归 97.0%。
 - **Polish 与部署**（T049–T055）：全局 ErrorBoundary、空状态/骨架/移动端/a11y、生产 Dockerfile / nginx / compose prod profile、安全复查（日志脱敏、上传路径隔离、上游错误不外泄）。

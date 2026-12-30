@@ -168,7 +168,7 @@ export function createCodeTools(deps: CodeToolDeps) {
       const targets = (await loadCodeTargets(deps.db, deps.kbIds)).filter((target) =>
         matchesRepository(target, repository),
       );
-      if (targets.length === 0) return '所选知识库中没有可用的代码文件，或未匹配指定的仓库。';
+      if (targets.length === 0) return '知识库中没有可用的代码文件，或未匹配指定的仓库。';
 
       let matches = targets.filter((target) => target.path === lookupPath);
       if (matches.length === 0) {
@@ -305,7 +305,7 @@ export function createCodeTools(deps: CodeToolDeps) {
       const targets = (await loadCodeTargets(deps.db, deps.kbIds)).filter((target) =>
         matchesRepository(target, repository),
       );
-      if (targets.length === 0) return '所选知识库中没有可用的代码文件，或未匹配指定的仓库。';
+      if (targets.length === 0) return '知识库中没有可用的代码文件，或未匹配指定的仓库。';
       const targetByDoc = new Map(targets.map((target) => [target.documentId, target]));
       const docIds = targets.map((target) => target.documentId);
       const symbolLower = symbol.toLowerCase();

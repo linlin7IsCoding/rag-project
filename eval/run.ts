@@ -127,7 +127,7 @@ const CODE_MIN_CROSS_FILE = 3;
 const CODE_MIN_CROSS_PASS = 2;
 
 const NOT_FOUND_PATTERN =
-  /未(?:在所选知识库中)?找到|没有找到|未能找到|无法回答|无法确定|未提及|没有提及|无法从|资料不足|不包含相关|没有相关/;
+  /未(?:在(?:所选)?知识库中)?找到|没有找到|未能找到|无法回答|无法确定|未提及|没有提及|无法从|资料不足|不包含相关|没有相关/;
 
 function usage(): string {
   return `用法：pnpm eval -- [选项]

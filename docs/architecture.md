@@ -122,7 +122,7 @@ sequenceDiagram
 
 - **混合检索**：dense top20 + sparse top20（jieba ∪ 标识符分词）之外，代码知识库增加“符号名精确命中”信号——查询中的原始标识符（小写）与 `code_symbols.name / qualified_name` 精确匹配时，对应切片以 3× RRF 权重进入融合（k=60），解决测试文件/大文件在纯向量与词频上压过源码定义的问题；文档知识库无符号时行为与 001 完全一致。
 - **元数据与引用**：`/api/retrieval/search` 结果增加 `sourceType/startLine/endLine/language/symbolName/symbolKind`；引用快照新增 `startLine/endLine`，对话流式 `data-citations`、历史会话接口与前端引用卡片均展示 `路径 · 第 x-y 行 · 符号`。
-- **Agent 工具**：所选知识库存在 `ready` 的代码文件时，在 `search_knowledge_base` 之外注册 `read_code_file`（按行读取，超 `CODE_READ_MAX_LINES` 返回大纲或截断并提示续读，支持 `startLine/endLine/repository`，多库同路径返回候选）与 `find_code_references`（`code_symbols` 精确查定义 + 词边界正则查使用位置并附 ±2 行上下文）；两者共享 `AGENT_MAX_CODE_READS` 预算，覆盖到的切片沿用 `CitationRegistry` 注册，回答仍只下发/落库实际出现 `[n]` 的引用；系统提示追加 `CODE_AGENT_PROMPT`（路径:行号格式、跨文件先查引用/再读文件、不编造来源）。
+- **Agent 工具**：默认检索全部知识库（请求省略 `kbIds` 或传空数组时服务端解析全部知识库；显式传入时仅作用于指定知识库）；范围内存在 `ready` 的代码文件时，在 `search_knowledge_base` 之外注册 `read_code_file`（按行读取，超 `CODE_READ_MAX_LINES` 返回大纲或截断并提示续读，支持 `startLine/endLine/repository`，多库同路径返回候选）与 `find_code_references`（`code_symbols` 精确查定义 + 词边界正则查使用位置并附 ±2 行上下文）；两者共享 `AGENT_MAX_CODE_READS` 预算，覆盖到的切片沿用 `CitationRegistry` 注册，回答仍只下发/落库实际出现 `[n]` 的引用；系统提示追加 `CODE_AGENT_PROMPT`（路径:行号格式、跨文件先查引用/再读文件、不编造来源）。
 
 ```mermaid
 sequenceDiagram
@@ -133,12 +133,12 @@ sequenceDiagram
   participant PG as PostgreSQL
   participant DS as DeepSeek
 
-  U->>API: 问题 + kbIds（含代码知识库）
-  API->>PG: 检查所选知识库是否存在 ready 代码文件
+  U->>API: 问题（默认全部知识库，可选 kbIds）
+  API->>PG: 解析检索范围并检查是否存在 ready 代码文件
   API->>A: search_knowledge_base（+ 代码库时追加两个代码工具与 CODE_AGENT_PROMPT）
   A->>DS: 推理
   DS->>A: tool_call: find_code_references(symbol) / read_code_file(path, startLine, endLine)
-  A->>T: 仅查询所选知识库；共享调用预算；按需注册引用切片
+  A->>T: 仅查询解析后的知识库范围；共享调用预算；按需注册引用切片
   T->>PG: code_symbols / code_imports / chunks（正则查找 + 行号上下文）
   PG-->>T: 定义与使用位置 + 引用编号
   T-->>A: 带行号与可选引用 [n] 的结果
@@ -156,8 +156,8 @@ sequenceDiagram
   participant PG as PostgreSQL
   participant DS as DeepSeek
 
-  U->>API: UIMessage[] + kbIds (+ conversationId)
-  API->>PG: 校验用户/会话/知识库存在性与（可选）ready 文档
+  U->>API: UIMessage[] + kbIds?（省略即全部知识库）+ conversationId
+  API->>PG: 校验用户/会话，解析全部或指定知识库并检查 ready 文档
   API->>A: 历史窗口消息 + 系统提示
   A->>DS: 流式推理（必要时调用检索工具）
   A->>PG: 混合检索：dense top20 (HNSW) + sparse top20 (jieba/标识符→tsvector) + 代码符号精确命中 → RRF(k=60)
@@ -168,7 +168,7 @@ sequenceDiagram
 ```
 
 - **引用口径**：只下发/持久化回答文本中实际出现 `[n]` 的来源（`CitationRegistry.referencedIn`）；无引用则不下发 `data-citations`、不落库。
-- **无答案处理**：系统提示要求资料为空/无关/不足时只回复固定句“未在所选知识库中找到相关内容”，不引用、不标 `[n]`；无引用时服务端还会剥离残留 `[n]`。
+- **无答案处理**：系统提示要求资料为空/无关/不足时只回复固定句“未在知识库中找到相关内容”，不引用、不标 `[n]`；无引用时服务端还会剥离残留 `[n]`。
 - **流式契约**：AI SDK UI Message Stream（`@ai-sdk/langchain` 适配 LangChain 事件）；`X-Conversation-Id` 响应头回传新建会话 id，供前端同步路由。
 - **停止生成**：客户端断开触发 `AbortController` 中止上游 LLM 请求，已生成内容以 `interrupted` 状态落库。
 

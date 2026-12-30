@@ -13,6 +13,7 @@ import { CitationRegistry } from './citation-registry.js';
 import { CODE_AGENT_PROMPT, NOT_FOUND_MESSAGE, SYSTEM_PROMPT } from './prompt.js';
 import { createCodeTools } from './code-tools.js';
 import { createRetrievalTool } from './retrieval-tool.js';
+import { resolveKnowledgeBaseIds } from '../knowledge-bases/service.js';
 
 export interface ChatConfig {
   topK: number;
@@ -35,7 +36,8 @@ export interface ChatDeps {
 export interface ChatInput {
   userId: string;
   conversationId: string | null;
-  kbIds: string[];
+  /** 省略或为空数组时检索全部知识库。 */
+  kbIds?: string[];
   uiMessages: UIMessage[];
   signal: AbortSignal;
 }
@@ -178,23 +180,31 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
     status: 'completed',
   });
 
-  const [readyRow] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(documents)
-    .where(and(inArray(documents.kbId, input.kbIds), eq(documents.status, 'ready')));
-  const readyCount = readyRow?.count ?? 0;
+  const kbIds = await resolveKnowledgeBaseIds(db, input.kbIds);
 
-  const [codeRow] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(documents)
-    .where(
-      and(
-        inArray(documents.kbId, input.kbIds),
-        eq(documents.status, 'ready'),
-        eq(documents.sourceType, 'github'),
-      ),
-    );
-  const hasCodeDocs = readyCount > 0 && (codeRow?.count ?? 0) > 0;
+  let readyCount = 0;
+  let hasCodeDocs = false;
+  if (kbIds.length > 0) {
+    const [readyRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(documents)
+      .where(and(inArray(documents.kbId, kbIds), eq(documents.status, 'ready')));
+    readyCount = readyRow?.count ?? 0;
+
+    if (readyCount > 0) {
+      const [codeRow] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(documents)
+        .where(
+          and(
+            inArray(documents.kbId, kbIds),
+            eq(documents.status, 'ready'),
+            eq(documents.sourceType, 'github'),
+          ),
+        );
+      hasCodeDocs = (codeRow?.count ?? 0) > 0;
+    }
+  }
 
   // FR-044: no ready documents → fixed notice without calling the model.
   if (readyCount === 0) {
@@ -220,7 +230,7 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
   const retrievalTool = createRetrievalTool({
     db,
     embedder: deps.embedder,
-    kbIds: input.kbIds,
+    kbIds,
     topK: config.topK,
     maxCalls: config.maxSearchCalls,
     registry,
@@ -230,7 +240,7 @@ export async function createChatStream(deps: ChatDeps, input: ChatInput): Promis
     tools.push(
       ...createCodeTools({
         db,
-        kbIds: input.kbIds,
+        kbIds,
         maxCalls: config.maxCodeReads,
         maxReadLines: config.codeReadMaxLines,
         registry,

@@ -1,11 +1,12 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
+import { resolveKnowledgeBaseIds } from '../knowledge-bases/service.js';
 import { hybridSearch } from './search.js';
 
 const searchBodySchema = z.object({
   query: z.string().trim().min(1).max(2000),
-  kbIds: z.array(z.uuid()).min(1),
+  kbIds: z.array(z.uuid()).optional(),
   topK: z.number().int().min(1).max(10).default(env.RETRIEVAL_TOP_K),
 });
 
@@ -40,6 +41,8 @@ const retrievalRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => {
+      const kbIds = await resolveKnowledgeBaseIds(app.db, request.body.kbIds);
+      if (kbIds.length === 0) return { results: [] };
       const results = await hybridSearch(
         {
           db: app.db,
@@ -50,7 +53,11 @@ const retrievalRoutes: FastifyPluginAsyncZod = async (app) => {
             rrfK: env.RRF_K,
           },
         },
-        request.body,
+        {
+          query: request.body.query,
+          kbIds,
+          topK: request.body.topK,
+        },
       );
       return { results };
     },
